@@ -51,6 +51,7 @@ cursor.execute('''
         pet_type TEXT,
         pet_char TEXT,
         pet_hunger INTEGER DEFAULT 100,
+        pet_mood INTEGER DEFAULT 100,
         mem_board TEXT,
         mem_open TEXT,
         mem_moves INTEGER DEFAULT 0
@@ -118,7 +119,7 @@ def get_skip_menu():
 
 def get_game_menu():
     kb = [
-        [InlineKeyboardButton(text="🕵️ Квест: Спаси друга (10 уровней)", callback_data="game_quest")],
+        [InlineKeyboardButton(text="🕵️ Квест: Спаси друга", callback_data="game_quest")],
         [InlineKeyboardButton(text="🐱 Тамагочи", callback_data="game_tamagotchi")],
         [InlineKeyboardButton(text="🧠 Найди пару (4х4)", callback_data="game_memory")],
         [InlineKeyboardButton(text="🔙 Назад в меню", callback_data="back_to_menu")]
@@ -230,156 +231,246 @@ async def process_game_center(callback: CallbackQuery, state: FSMContext):
     )
     await state.clear()
 
-# --- ИГРА 1: КВЕСТ "СПАСИ ДРУГА" (10 УРОВНЕЙ) ---
+# --- ИГРА 1: КВЕСТ "СПАСИ ДРУГА" (3 ситуации) ---
 @dp.callback_query(F.data == "game_quest")
 async def quest_start(callback: CallbackQuery):
     await callback.answer()
     kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="Погладить", callback_data="q1_a"), InlineKeyboardButton(text="Покормить", callback_data="q1_b")],
-        [InlineKeyboardButton(text="Позвонить в приют", callback_data="q1_c")]
+        [InlineKeyboardButton(text="Начать первую ситуацию 🐶", callback_data="s1_start")]
     ])
     await callback.message.edit_text(
         "🕵️ **Квест: Спаси друга**\n\n"
-        "Уровень 1: Ты видишь испуганного щенка на улице. Он дрожит. Что ты сделаешь?",
+        "Это история о твоих добрых делах. Тебе предстоит пройти через 3 разные ситуации и принять важные решения.\n\n"
+        "Готов начать?",
         reply_markup=kb, parse_mode="Markdown"
     )
 
-@dp.callback_query(F.data == "q1_a")
-async def q1_a(callback: CallbackQuery):
+@dp.callback_query(F.data == "s1_start")
+async def s1_start(callback: CallbackQuery):
     await callback.answer()
     kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="Дать воды", callback_data="q2_a"), InlineKeyboardButton(text="Идти дальше", callback_data="q2_b")]
+        [InlineKeyboardButton(text="Погладить и успокоить", callback_data="s1_a"), InlineKeyboardButton(text="Покормить", callback_data="s1_b")],
+        [InlineKeyboardButton(text="Позвонить в приют", callback_data="s1_c")]
     ])
     await callback.message.edit_text(
-        "Ты погладил щенка. Он успокоился, но хочет пить.\n"
-        "Уровень 2: Щенок смотрит на тебя с надеждой. Что дальше?",
+        "🐶 **Ситуация 1: Щенок на улице**\n\n"
+        "Ты видишь испуганного щенка. Он дрожит и скулит. Что ты сделаешь?",
         reply_markup=kb
     )
 
-@dp.callback_query(F.data == "q1_b")
-async def q1_b(callback: CallbackQuery):
+@dp.callback_query(F.data == "s1_a")
+async def s1_a(callback: CallbackQuery):
     await callback.answer()
     kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="Помыть", callback_data="q2_c"), InlineKeyboardButton(text="Забрать домой", callback_data="q2_d")]
+        [InlineKeyboardButton(text="Дать воды", callback_data="s1_a_water"), InlineKeyboardButton(text="Идти дальше", callback_data="s1_a_leave")]
     ])
     await callback.message.edit_text(
-        "Щенок поел и повеселел, но он грязный и напуган.\n"
-        "Уровень 2: Что будешь делать с ним?",
+        "Ты погладил щенка. Он успокоился, но хочет пить.\n\nЧто дальше?",
         reply_markup=kb
     )
 
-@dp.callback_query(F.data == "q1_c")
-async def q1_c(callback: CallbackQuery):
+@dp.callback_query(F.data == "s1_a_water")
+async def s1_a_water(callback: CallbackQuery):
     await callback.answer()
     kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="Пойти с ним в приют", callback_data="q2_e"), InlineKeyboardButton(text="Оставить его тут", callback_data="q2_f")]
+        [InlineKeyboardButton(text="Перейти ко 2 ситуации 🐱", callback_data="s2_start")]
     ])
     await callback.message.edit_text(
-        "Ты позвонил в приют, и они приехали.\n"
-        "Уровень 2: Что ты сделаешь, пока они в пути?",
+        "Ты дал щенку воды. Он ожил и благодарно виляет хвостом.\n"
+        "Ты решил, что не можешь оставить его себе, и отвел в приют. Там ему помогут.\n\n"
+        "✅ **Ситуация 1 пройдена!** +10 баллов кармы.",
         reply_markup=kb
-    )
-
-@dp.callback_query(F.data == "q2_a")
-async def q2_a(callback: CallbackQuery):
-    await callback.answer()
-    kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="Искать хозяина", callback_data="q3_a"), InlineKeyboardButton(text="Оставить в приюте", callback_data="q3_b")]
-    ])
-    await callback.message.edit_text(
-        "Ты дал щенку воды. Он немного ожил.\n"
-        "Уровень 3: Но тут ты понимаешь, что не можешь оставить его у себя. Что делать?",
-        reply_markup=kb
-    )
-
-@dp.callback_query(F.data == "q2_b")
-async def q2_b(callback: CallbackQuery):
-    await callback.answer()
-    kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="Вернуться к нему", callback_data="q3_c"), InlineKeyboardButton(text="Уйти навсегда", callback_data="q_end_bad")]
-    ])
-    await callback.message.edit_text(
-        "Ты пошел дальше, но совесть не дает покоя. Ты оборачиваешься.\n"
-        "Уровень 3: Щенок все еще там. Что ты сделаешь?",
-        reply_markup=kb
-    )
-
-@dp.callback_query(F.data == "q2_c")
-async def q2_c(callback: CallbackQuery):
-    await callback.answer()
-    kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="Оставить себе", callback_data="q3_d"), InlineKeyboardButton(text="Искать хозяев", callback_data="q3_e")]
-    ])
-    await callback.message.edit_text(
-        "Ты помыл щенка. Теперь он выглядит как пушистый комочек!\n"
-        "Уровень 3: Что ты сделаешь с этим чудом?",
-        reply_markup=kb
-    )
-
-@dp.callback_query(F.data == "q2_d")
-async def q2_d(callback: CallbackQuery):
-    await callback.answer()
-    kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="Купить ошейник", callback_data="q3_f"), InlineKeyboardButton(text="Просто оставить дома", callback_data="q3_g")]
-    ])
-    await callback.message.edit_text(
-        "Ты забрал щенка домой. Он счастлив!\n"
-        "Уровень 3: Но для собаки нужны принадлежности. Что будешь делать?",
-        reply_markup=kb
-    )
-
-@dp.callback_query(F.data == "q2_e")
-async def q2_e(callback: CallbackQuery):
-    await callback.answer()
-    kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="Помочь в приюте", callback_data="q3_h"), InlineKeyboardButton(text="Просто уйти", callback_data="q3_i")]
-    ])
-    await callback.message.edit_text(
-        "Вы вместе с приютом приехали на место.\n"
-        "Уровень 3: Тебе предлагают помочь в приюте. Согласишься?",
-        reply_markup=kb
-    )
-
-@dp.callback_query(F.data == "q2_f")
-async def q2_f(callback: CallbackQuery):
-    await callback.answer()
-    kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="Вернуться за ним", callback_data="q3_j"), InlineKeyboardButton(text="Оставить все как есть", callback_data="q_end_bad")]
-    ])
-    await callback.message.edit_text(
-        "Ты оставил щенка, но приют не приехал.\n"
-        "Уровень 3: Щенок один. Ты чувствуешь вину. Что дальше?",
-        reply_markup=kb
-    )
-
-@dp.callback_query(F.data.startswith("q3_"))
-async def q3_any(callback: CallbackQuery):
-    await callback.answer()
-    await callback.message.edit_text(
-        "Уровень 4: Ты принимаешь важное решение. Это меняет судьбу щенка.\n"
-        "Продолжение следует... (Квест завершен на данном этапе, так как это демо-версия. Ты получаешь 30 баллов кармы за прохождение!)",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 В игры", callback_data="game_center")]])
-    )
-    cursor.execute("UPDATE users SET points = points + 30 WHERE user_id = ?", (callback.from_user.id,))
-    conn.commit()
-
-@dp.callback_query(F.data.startswith("q_end_"))
-async def q_end(callback: CallbackQuery):
-    await callback.answer()
-    await callback.message.edit_text(
-        "🏁 **Квест завершен!**\n\n"
-        "Твои решения привели к определенному финалу. Помни, что доброта всегда важна! +10 баллов кармы 🏆",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 В игры", callback_data="game_center")]])
     )
     cursor.execute("UPDATE users SET points = points + 10 WHERE user_id = ?", (callback.from_user.id,))
     conn.commit()
 
-# --- ИГРА 2: ТАМАГОЧИ (Выбор и уход) ---
+@dp.callback_query(F.data == "s1_a_leave")
+async def s1_a_leave(callback: CallbackQuery):
+    await callback.answer()
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="Вернуться к нему", callback_data="s1_a_water"), InlineKeyboardButton(text="Уйти", callback_data="s2_start")]
+    ])
+    await callback.message.edit_text(
+        "Ты пошел дальше, но совесть не дает покоя. Ты оборачиваешься...\n\n"
+        "Щенок все еще там. Что ты сделаешь?",
+        reply_markup=kb
+    )
+
+@dp.callback_query(F.data == "s1_b")
+async def s1_b(callback: CallbackQuery):
+    await callback.answer()
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="Забрать домой", callback_data="s1_b_home"), InlineKeyboardButton(text="Искать хозяев", callback_data="s1_b_find")]
+    ])
+    await callback.message.edit_text(
+        "Щенок поел и повеселел, но он грязный и напуган.\n\nЧто будешь делать с ним?",
+        reply_markup=kb
+    )
+
+@dp.callback_query(F.data == "s1_b_home")
+async def s1_b_home(callback: CallbackQuery):
+    await callback.answer()
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="Перейти ко 2 ситуации 🐱", callback_data="s2_start")]
+    ])
+    await callback.message.edit_text(
+        "Ты забрал щенка домой. Теперь у тебя есть верный друг!\n\n"
+        "✅ **Ситуация 1 пройдена!** +20 баллов кармы.",
+        reply_markup=kb
+    )
+    cursor.execute("UPDATE users SET points = points + 20 WHERE user_id = ?", (callback.from_user.id,))
+    conn.commit()
+
+@dp.callback_query(F.data == "s1_b_find")
+async def s1_b_find(callback: CallbackQuery):
+    await callback.answer()
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="Перейти ко 2 ситуации 🐱", callback_data="s2_start")]
+    ])
+    await callback.message.edit_text(
+        "Ты разместил объявление о находке. Через день нашлись его хозяева!\n\n"
+        "✅ **Ситуация 1 пройдена!** +15 баллов кармы.",
+        reply_markup=kb
+    )
+    cursor.execute("UPDATE users SET points = points + 15 WHERE user_id = ?", (callback.from_user.id,))
+    conn.commit()
+
+@dp.callback_query(F.data == "s1_c")
+async def s1_c(callback: CallbackQuery):
+    await callback.answer()
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="Перейти ко 2 ситуации 🐱", callback_data="s2_start")]
+    ])
+    await callback.message.edit_text(
+        "Ты позвонил в приют, и они приехали за щенком. Ты сделал правильный выбор!\n\n"
+        "✅ **Ситуация 1 пройдена!** +10 баллов кармы.",
+        reply_markup=kb
+    )
+    cursor.execute("UPDATE users SET points = points + 10 WHERE user_id = ?", (callback.from_user.id,))
+    conn.commit()
+
+@dp.callback_query(F.data == "s2_start")
+async def s2_start(callback: CallbackQuery):
+    await callback.answer()
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="Полезть за ним", callback_data="s2_a"), InlineKeyboardButton(text="Позвать на помощь", callback_data="s2_b")],
+        [InlineKeyboardButton(text="Оставить его (он сам спустится)", callback_data="s2_c")]
+    ])
+    await callback.message.edit_text(
+        "🐱 **Ситуация 2: Котенок на дереве**\n\n"
+        "Ты слышишь жалобное мяуканье. На высокой сосне сидит котенок и боится спуститься. Что ты сделаешь?",
+        reply_markup=kb
+    )
+
+@dp.callback_query(F.data == "s2_a")
+async def s2_a(callback: CallbackQuery):
+    await callback.answer()
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="Он упал! Скорее к ветеринару", callback_data="s2_a_vet")]
+    ])
+    await callback.message.edit_text(
+        "Ты полез на дерево. Ветка хрустнула, и ты чуть не упал, но все же снял котенка. Однако он сильно напуган.",
+        reply_markup=kb
+    )
+
+@dp.callback_query(F.data == "s2_a_vet")
+async def s2_a_vet(callback: CallbackQuery):
+    await callback.answer()
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="Перейти к 3 ситуации 🐦", callback_data="s3_start")]
+    ])
+    await callback.message.edit_text(
+        "Ты отнес котенка в ветклинику. С ним все хорошо, но теперь тебе нужно искать ему дом.\n\n"
+        "✅ **Ситуация 2 пройдена!** +20 баллов кармы.",
+        reply_markup=kb
+    )
+    cursor.execute("UPDATE users SET points = points + 20 WHERE user_id = ?", (callback.from_user.id,))
+    conn.commit()
+
+@dp.callback_query(F.data == "s2_b")
+async def s2_b(callback: CallbackQuery):
+    await callback.answer()
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="Перейти к 3 ситуации 🐦", callback_data="s3_start")]
+    ])
+    await callback.message.edit_text(
+        "Ты позвал взрослых. Они принесли лестницу и сняли котенка. Вы вместе отнесли его в приют.\n\n"
+        "✅ **Ситуация 2 пройдена!** +15 баллов кармы.",
+        reply_markup=kb
+    )
+    cursor.execute("UPDATE users SET points = points + 15 WHERE user_id = ?", (callback.from_user.id,))
+    conn.commit()
+
+@dp.callback_query(F.data == "s2_c")
+async def s2_c(callback: CallbackQuery):
+    await callback.answer()
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="Вернуться за ним", callback_data="s2_b"), InlineKeyboardButton(text="Уйти", callback_data="s3_start")]
+    ])
+    await callback.message.edit_text(
+        "Ты пошел дальше, но мяуканье не прекращается. Котенок все еще там. Что ты сделаешь?",
+        reply_markup=kb
+    )
+
+@dp.callback_query(F.data == "s3_start")
+async def s3_start(callback: CallbackQuery):
+    await callback.answer()
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="Поймать и отнести к врачу", callback_data="s3_a"), InlineKeyboardButton(text="Оставить (природа сама справится)", callback_data="s3_b")]
+    ])
+    await callback.message.edit_text(
+        "🐦 **Ситуация 3: Раненая птица**\n\n"
+        "Ты находишь на земле птицу с раненым крылом. Она не может летать. Что ты сделаешь?",
+        reply_markup=kb
+    )
+
+@dp.callback_query(F.data == "s3_a")
+async def s3_a(callback: CallbackQuery):
+    await callback.answer()
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="Завершить квест и узнать результат", callback_data="quest_end")]
+    ])
+    await callback.message.edit_text(
+        "Ты аккуратно поймал птицу и отнес ее в ветклинику. Врач сказал, что ты спас ей жизнь.\n\n"
+        "✅ **Ситуация 3 пройдена!** +20 баллов кармы.",
+        reply_markup=kb
+    )
+    cursor.execute("UPDATE users SET points = points + 20 WHERE user_id = ?", (callback.from_user.id,))
+    conn.commit()
+
+@dp.callback_query(F.data == "s3_b")
+async def s3_b(callback: CallbackQuery):
+    await callback.answer()
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="Завершить квест и узнать результат", callback_data="quest_end")]
+    ])
+    await callback.message.edit_text(
+        "Ты прошел мимо, но совесть тебя мучает. В следующий раз лучше помочь братьям нашим меньшим!\n\n"
+        "✅ **Ситуация 3 пройдена!** +5 баллов кармы.",
+        reply_markup=kb
+    )
+    cursor.execute("UPDATE users SET points = points + 5 WHERE user_id = ?", (callback.from_user.id,))
+    conn.commit()
+
+@dp.callback_query(F.data == "quest_end")
+async def quest_end(callback: CallbackQuery):
+    await callback.answer()
+    cursor.execute("SELECT points FROM users WHERE user_id = ?", (callback.from_user.id,))
+    points = cursor.fetchone()[0]
+    
+    await callback.message.edit_text(
+        f"🏁 **Квест завершен!**\n\n"
+        f"Ты прошел все 3 ситуации и сделал свой выбор. Твоя карма составляет {points} баллов.\n\n"
+        f"Помни: каждый добрый поступок делает мир лучше! Возвращайся в игровой центр, чтобы попробовать другие игры.",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 В игры", callback_data="game_center")]])
+    )
+
+# --- ИГРА 2: ТАМАГОЧИ (Прокачанная версия) ---
 @dp.callback_query(F.data == "game_tamagotchi")
 async def tamagotchi_start(callback: CallbackQuery, state: FSMContext):
     await callback.answer()
     user_id = callback.from_user.id
-    cursor.execute("SELECT pet_name, pet_type, pet_char, pet_hunger FROM users WHERE user_id = ?", (user_id,))
+    cursor.execute("SELECT pet_name, pet_type, pet_char, pet_hunger, pet_mood FROM users WHERE user_id = ?", (user_id,))
     row = cursor.fetchone()
     
     if not row or not row[0]:
@@ -392,25 +483,31 @@ async def tamagotchi_start(callback: CallbackQuery, state: FSMContext):
             reply_markup=kb
         )
     else:
-        pet_name, pet_type, pet_char, hunger = row
+        pet_name, pet_type, pet_char, hunger, mood = row
         hunger = max(0, hunger - 5)
-        cursor.execute("UPDATE users SET pet_hunger = ? WHERE user_id = ?", (hunger, user_id))
+        mood = max(0, mood - 5)
+        if hunger < 20: mood = max(0, mood - 10)
+            
+        cursor.execute("UPDATE users SET pet_hunger = ?, pet_mood = ? WHERE user_id = ?", (hunger, mood, user_id))
         conn.commit()
         
         hunger_bar = "🟩" * (hunger // 10) + "⬜" * (10 - hunger // 10)
+        mood_bar = "💚" * (mood // 10) + "🖤" * (10 - mood // 10)
         type_emoji = "🐱" if pet_type == "cat" else "🐶"
+        mood_text = "😊 Счастливый" if mood > 70 else "😐 Нормально" if mood > 30 else "😢 Грустный"
         
         kb = InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="🍎 Покормить", callback_data="tama_feed")],
             [InlineKeyboardButton(text="🎾 Погулять", callback_data="tama_walk"), InlineKeyboardButton(text="🤚 Погладить", callback_data="tama_pet")],
-            [InlineKeyboardButton(text="💤 Спать", callback_data="tama_sleep")],
+            [InlineKeyboardButton(text="🎓 Дрессировка", callback_data="tama_train"), InlineKeyboardButton(text="💤 Спать", callback_data="tama_sleep")],
             [InlineKeyboardButton(text="🔙 В игры", callback_data="game_center")]
         ])
         
         await callback.message.edit_text(
             f"{type_emoji} **Твой питомец: {pet_name}**\n"
-            f"Характер: {pet_char}\n"
-            f"Сытость: {hunger_bar} ({hunger}%)\n\n"
+            f"Характер: {pet_char}\n\n"
+            f"🍖 Сытость: {hunger_bar} ({hunger}%)\n"
+            f"😊 Настроение: {mood_bar} ({mood}%) - {mood_text}\n\n"
             f"Что будем делать?",
             reply_markup=kb, parse_mode="Markdown"
         )
@@ -437,7 +534,7 @@ async def pet_char_chosen(message: types.Message, state: FSMContext):
     pet_type = data.get('pet_type')
     
     cursor.execute(
-        "UPDATE users SET pet_name = ?, pet_type = ?, pet_char = ?, pet_hunger = 100 WHERE user_id = ?",
+        "UPDATE users SET pet_name = ?, pet_type = ?, pet_char = ?, pet_hunger = 100, pet_mood = 100 WHERE user_id = ?",
         (pet_name, pet_type, pet_char, message.from_user.id)
     )
     conn.commit()
@@ -451,7 +548,7 @@ async def pet_char_chosen(message: types.Message, state: FSMContext):
 async def tama_feed(callback: CallbackQuery):
     await callback.answer("Ням-ням!")
     user_id = callback.from_user.id
-    cursor.execute("UPDATE users SET pet_hunger = 100, points = points + 5 WHERE user_id = ?", (user_id,))
+    cursor.execute("UPDATE users SET pet_hunger = 100, pet_mood = min(100, pet_mood + 10), points = points + 5 WHERE user_id = ?", (user_id,))
     conn.commit()
     await tamagotchi_start(callback, None)
 
@@ -459,10 +556,10 @@ async def tama_feed(callback: CallbackQuery):
 async def tama_walk(callback: CallbackQuery):
     await callback.answer("Прогулка пошла на пользу!")
     user_id = callback.from_user.id
-    cursor.execute("UPDATE users SET pet_hunger = max(0, pet_hunger - 10), points = points + 3 WHERE user_id = ?", (user_id,))
+    cursor.execute("UPDATE users SET pet_hunger = max(0, pet_hunger - 15), pet_mood = min(100, pet_mood + 20), points = points + 3 WHERE user_id = ?", (user_id,))
     conn.commit()
     await callback.message.edit_text(
-        "🌳 **Вы погуляли!**\n\nПитомец нагулял аппетит (сытость -10%), но стал счастливее! +3 кармы.",
+        "🌳 **Вы погуляли!**\n\nПитомец нагулял аппетит (сытость -15%), но стал намного счастливее! +3 кармы.",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 К питомцу", callback_data="game_tamagotchi")]])
     )
 
@@ -470,12 +567,56 @@ async def tama_walk(callback: CallbackQuery):
 async def tama_pet(callback: CallbackQuery):
     await callback.answer("Мур-р-р!")
     user_id = callback.from_user.id
-    cursor.execute("UPDATE users SET points = points + 2 WHERE user_id = ?", (user_id,))
+    cursor.execute("UPDATE users SET pet_mood = min(100, pet_mood + 5), points = points + 2 WHERE user_id = ?", (user_id,))
     conn.commit()
     await callback.message.edit_text(
         "🤚 **Ты погладил питомца.**\n\nОн мурчит и трется о твою руку. +2 кармы.",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 К питомцу", callback_data="game_tamagotchi")]])
     )
+
+@dp.callback_query(F.data == "tama_train")
+async def tama_train(callback: CallbackQuery):
+    await callback.answer()
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="Учить 'Сидеть' (5 кармы)", callback_data="train_sit")],
+        [InlineKeyboardButton(text="Учить 'Дай лапу' (10 кармы)", callback_data="train_paw")]
+    ])
+    await callback.message.edit_text(
+        "🎓 **Дрессировка**\n\nОбучение требует терпения и времени. Что будем учить?",
+        reply_markup=kb
+    )
+
+@dp.callback_query(F.data == "train_sit")
+async def train_sit(callback: CallbackQuery):
+    await callback.answer()
+    user_id = callback.from_user.id
+    cursor.execute("SELECT points FROM users WHERE user_id = ?", (user_id,))
+    points = cursor.fetchone()[0]
+    if points >= 5:
+        cursor.execute("UPDATE users SET points = points - 5, pet_mood = min(100, pet_mood + 15) WHERE user_id = ?", (user_id,))
+        conn.commit()
+        await callback.message.edit_text(
+            "🎓 **Успех!**\n\nТвой питомец выучил команду 'Сидеть'! Он очень доволен собой. (-5 кармы, +15 настроения)",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 К питомцу", callback_data="game_tamagotchi")]])
+        )
+    else:
+        await callback.answer("Недостаточно кармы!")
+
+@dp.callback_query(F.data == "train_paw")
+async def train_paw(callback: CallbackQuery):
+    await callback.answer()
+    user_id = callback.from_user.id
+    cursor.execute("SELECT points FROM users WHERE user_id = ?", (user_id,))
+    points = cursor.fetchone()[0]
+    if points >= 10:
+        cursor.execute("UPDATE users SET points = points - 10, pet_mood = min(100, pet_mood + 25) WHERE user_id = ?", (user_id,))
+        conn.commit()
+        await callback.message.edit_text(
+            "🎓 **Отлично!**\n\nТвой питомец выучил команду 'Дай лапу'! Это было непросто, но он справился. (-10 кармы, +25 настроения)",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 К питомцу", callback_data="game_tamagotchi")]])
+        )
+    else:
+        await callback.answer("Недостаточно кармы!")
 
 @dp.callback_query(F.data == "tama_sleep")
 async def tama_sleep(callback: CallbackQuery):
