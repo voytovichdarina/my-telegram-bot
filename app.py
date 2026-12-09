@@ -3,6 +3,9 @@ import asyncio
 import aiohttp
 import datetime
 import random
+import os
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from aiogram import Bot, Dispatcher, types, F
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
@@ -79,7 +82,7 @@ class Form(StatesGroup):
     quest_step = State()
 
 # ============================================================
-# КЛАВИАТУРЫ
+# КЛАВИАТУРЫ (без изменений)
 # ============================================================
 def get_main_menu():
     kb = [
@@ -117,7 +120,7 @@ def get_game_menu():
     return InlineKeyboardMarkup(inline_keyboard=kb)
 
 # ============================================================
-# ХЕНДЛЕРЫ (СТАРТ, АНКЕТЫ)
+# ХЕНДЛЕРЫ (все те же, что были)
 # ============================================================
 @dp.message(Command("start"))
 async def cmd_start(message: types.Message, state: FSMContext):
@@ -297,7 +300,6 @@ async def tamagotchi_start(callback: CallbackQuery):
         pet_name, hunger = "Пушистик", 100
     else:
         pet_name, hunger = row[0], row[1]
-        # Голод уменьшается со временем (имитация)
         hunger = max(0, hunger - 10)
         cursor.execute("UPDATE users SET pet_hunger = ? WHERE user_id = ?", (hunger, user_id))
         conn.commit()
@@ -323,13 +325,12 @@ async def tama_feed(callback: CallbackQuery):
     user_id = callback.from_user.id
     cursor.execute("UPDATE users SET pet_hunger = 100, points = points + 3 WHERE user_id = ?", (user_id,))
     conn.commit()
-    await tamagotchi_start(callback) # Обновляем экран
+    await tamagotchi_start(callback)
 
 # --- ИГРА 3: НАЙДИ ПАРУ (МЕМОРИ) ---
 @dp.callback_query(F.data == "game_memory")
 async def memory_start(callback: CallbackQuery):
     await callback.answer()
-    # Простая имитация: бот загадывает 3 пары, нужно выбрать правильную
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🐶", callback_data="mem_0"), InlineKeyboardButton(text="🐱", callback_data="mem_1")],
         [InlineKeyboardButton(text="🐭", callback_data="mem_2"), InlineKeyboardButton(text="🐶", callback_data="mem_3")]
@@ -346,7 +347,7 @@ async def memory_click(callback: CallbackQuery):
     choice = callback.data.split("_")[1]
     await callback.answer()
     
-    if choice in ["0", "3"]: # Индексы собачек
+    if choice in ["0", "3"]:
         cursor.execute("UPDATE users SET points = points + 5 WHERE user_id = ?", (callback.from_user.id,))
         conn.commit()
         await callback.message.edit_text(
@@ -361,7 +362,6 @@ async def memory_click(callback: CallbackQuery):
 
 # ============================================================
 # СПИСОК, РЕШЕНО, ЖАЛОБА, СТАТИСТИКА, КАРМА, ДОНАТ
-# (Эти функции остались без изменений, я добавил их для полноты)
 # ============================================================
 @dp.message(Command("list"))
 async def cmd_list(message: types.Message):
@@ -472,6 +472,20 @@ async def process_donate(callback: CallbackQuery):
     await callback.message.answer("Счёт отправлен! Проверьте сообщение выше ⭐")
 
 # ============================================================
+# 🚨 ВАЖНО: ЗАГЛУШКА ДЛЯ RENDER (чтобы он видел порт)
+# ============================================================
+class HealthCheckHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"Bot is running")
+
+def run_health_server():
+    port = int(os.environ.get("PORT", 10000)) # Render по умолчанию использует порт 10000
+    server = HTTPServer(('0.0.0.0', port), HealthCheckHandler)
+    server.serve_forever()
+
+# ============================================================
 # ЗАПУСК
 # ============================================================
 async def main():
@@ -482,4 +496,7 @@ async def main():
     await dp.start_polling(bot)
 
 if __name__ == "__main__":
+    # Запускаем веб-сервер для Render в отдельном потоке
+    threading.Thread(target=run_health_server, daemon=True).start()
+    # Запускаем бота
     asyncio.run(main())
