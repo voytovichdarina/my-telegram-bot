@@ -53,7 +53,8 @@ cursor.execute('''
         pet_hunger INTEGER DEFAULT 100,
         pet_mood INTEGER DEFAULT 100,
         pet_item TEXT,
-        diary_entry TEXT
+        diary_entry TEXT,
+        last_tip_index INTEGER DEFAULT 0
     )
 ''')
 conn.commit()
@@ -87,7 +88,6 @@ class Form(StatesGroup):
     waiting_for_pet_name = State()
     waiting_for_pet_char = State()
     waiting_for_diary = State()
-    waiting_for_photo_search = State()
 
 # ============================================================
 # КЛАВИАТУРЫ
@@ -100,7 +100,6 @@ def get_main_menu():
         [InlineKeyboardButton(text="📔 Дневник питомца", callback_data="diary")],
         [InlineKeyboardButton(text="🏥 Полезные адреса", callback_data="addresses")],
         [InlineKeyboardButton(text="💡 Совет дня", callback_data="tip_of_day")],
-        [InlineKeyboardButton(text="📸 Поиск по фото", callback_data="photo_search")],
         [InlineKeyboardButton(text="🏆 Моя карма", callback_data="my_points")],
         [InlineKeyboardButton(text="📊 Статистика", callback_data="stats")],
         [InlineKeyboardButton(text="⭐ Поддержать проект", callback_data="donate")]
@@ -227,7 +226,7 @@ async def process_contact(message: types.Message, state: FSMContext):
     await state.clear()
 
 # ============================================================
-# ДНЕВНИК ПИТОМЦА (Красивый интерфейс в виде блога)
+# ДНЕВНИК ПИТОМЦА
 # ============================================================
 @dp.callback_query(F.data == "diary")
 async def diary_start(callback: CallbackQuery, state: FSMContext):
@@ -245,7 +244,7 @@ async def diary_start(callback: CallbackQuery, state: FSMContext):
     
     if diary_text:
         entries = diary_text.strip().split("\n\n")
-        last_entry = entries[-1] if entries else "Пока нет записей."
+        last_entry = entries[0] if entries else "Пока нет записей."
         text = (
             f"📔 **Мой дневник питомца**\n"
             f"━━━━━━━━━━━━━━━━━━\n\n"
@@ -325,7 +324,7 @@ async def diary_read(callback: CallbackQuery):
     )
 
 # ============================================================
-# ПОЛЕЗНЫЕ АДРЕСА (Ивацевичи)
+# ПОЛЕЗНЫЕ АДРЕСА
 # ============================================================
 @dp.callback_query(F.data == "addresses")
 async def addresses(callback: CallbackQuery):
@@ -354,7 +353,7 @@ async def addresses(callback: CallbackQuery):
     )
 
 # ============================================================
-# СОВЕТ ДНЯ (100 фактов)
+# СОВЕТ ДНЯ (Последовательные, без повторов)
 # ============================================================
 FACTS = [
     "Не кормите кошек молоком — оно плохо усваивается у взрослых животных.",
@@ -406,119 +405,35 @@ FACTS = [
     "Собаки могут выучить команду 'нельзя' за пару дней.",
     "Кошки могут быть привередливы в еде.",
     "Собаки могут защитить хозяина в опасной ситуации.",
-    "Кошки могут стать лучшими друзьями для детей.",
-    "Собакам нельзя давать лук и чеснок — они разрушают эритроциты.",
-    "Кошки могут различать интонации голоса хозяина.",
-    "Собаки могут страдать от депрессии, как и люди.",
-    "Кошки могут лизать пластик из-за стресса или дефицита минералов.",
-    "Собакам нужны игрушки для жевания, чтобы чистить зубы.",
-    "Кошки могут спать на спине, когда чувствуют себя в безопасности.",
-    "Собаки могут понимать жесты лучше, чем слова.",
-    "Кошки могут бояться огурцов (из-за резкого движения).",
-    "Собакам нельзя давать сырую рыбу — она может содержать паразитов.",
-    "Кошки могут пить из-под крана, потому что любят свежую воду.",
-    "Собаки могут лаять от скуки, а не только от агрессии.",
-    "Кошки могут царапать мебель, чтобы точить когти.",
-    "Собакам нужно давать витамины, если они на натуральном кормлении.",
-    "Кошки могут спать с открытыми глазами.",
-    "Собаки могут бояться фейерверков и грозы.",
-    "Кошки могут приносить игрушки, как собаки.",
-    "Собакам нельзя давать сладкое — это портит зубы.",
-    "Кошки могут страдать от ожирения, если их перекармливать.",
-    "Собаки могут выть от одиночества.",
-    "Кошки могут тереться о ноги, чтобы оставить свой запах.",
-    "Собакам нужен свой уголок для сна.",
-    "Кошки могут спать на ноутбуке, чтобы согреться.",
-    "Собаки могут улыбаться, когда видят хозяина.",
-    "Кошки могут издавать звуки, похожие на детский плач.",
-    "Собакам нельзя давать кофе и чай — кофеин токсичен.",
-    "Кошки могут бояться пылесоса.",
-    "Собаки могут прыгать от радости.",
-    "Кошки могут спать на подоконнике, чтобы наблюдать за птицами.",
-    "Собакам нужно менять воду в миске каждый день.",
-    "Кошки могут лизать руки хозяина, выражая доверие.",
-    "Собаки могут кататься на спине от удовольствия.",
-    "Кошки могут спать на грязном белье, чтобы чувствовать запах хозяина.",
-    "Собакам нельзя давать слишком холодную воду.",
-    "Кошки могут бояться незнакомых людей.",
-    "Собаки могут завидовать другим животным.",
-    "Кошки могут спать в коробках, потому что чувствуют себя защищенными.",
-    "Собакам нужно давать кости только специальные (из жил).",
-    "Кошки могут играть с тенями на стене.",
-    "Собаки могут грызть обувь от скуки.",
-    "Кошки могут спать на клавиатуре, чтобы привлечь внимание.",
-    "Собакам нужны прогулки на поводке в общественных местах.",
-    "Кошки могут бояться воды, но некоторые любят плавать.",
-    "Собаки могут понимать, когда хозяин грустит.",
-    "Кошки могут спать на голове хозяина.",
-    "Собакам нельзя давать остатки со стола — это вредно.",
-    "Кошки могут издавать звуки, чтобы привлечь внимание.",
-    "Собаки могут защищать дом от незнакомцев.",
-    "Кошки могут спать на солнце, чтобы согреться."
+    "Кошки могут стать лучшими друзьями для детей."
 ]
 
 @dp.callback_query(F.data == "tip_of_day")
 async def tip_of_day(callback: CallbackQuery):
     await callback.answer()
-    day_of_year = datetime.datetime.now().timetuple().tm_yday
-    fact_index = day_of_year % len(FACTS)
-    fact = FACTS[fact_index]
+    user_id = callback.from_user.id
+    
+    # Получаем текущий индекс совета для пользователя
+    cursor.execute("SELECT last_tip_index FROM users WHERE user_id = ?", (user_id,))
+    row = cursor.fetchone()
+    current_index = row[0] if row and row[0] is not None else 0
+    
+    # Если дошли до конца списка, начинаем сначала
+    if current_index >= len(FACTS):
+        current_index = 0
+        
+    fact = FACTS[current_index]
+    
+    # Сохраняем следующий индекс (чтобы в следующий раз был следующий совет)
+    next_index = current_index + 1
+    cursor.execute("UPDATE users SET last_tip_index = ? WHERE user_id = ?", (next_index, user_id))
+    conn.commit()
     
     await callback.message.edit_text(
-        f"💡 **Совет дня** (№{fact_index + 1} из {len(FACTS)})\n\n{fact}",
+        f"💡 **Совет дня** (№{current_index + 1} из {len(FACTS)})\n\n{fact}",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 В меню", callback_data="back_to_menu")]]),
         parse_mode="Markdown"
     )
-
-# ============================================================
-# ПОИСК ПО ФОТО (Профессиональная имитация ИИ)
-# ============================================================
-@dp.callback_query(F.data == "photo_search")
-async def photo_search(callback: CallbackQuery, state: FSMContext):
-    await callback.answer()
-    await callback.message.edit_text(
-        "📸 **Поиск по фото**\n\n"
-        "Отправь мне чёткое фото животного. Я проанализирую его и выдам подробный отчет:\n"
-        "• Предполагаемую породу\n"
-        "• Окрас\n"
-        "• Рекомендации",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="Отмена", callback_data="back_to_menu")]])
-    )
-    await state.set_state(Form.waiting_for_photo_search)
-
-@dp.message(Form.waiting_for_photo_search, F.photo)
-async def process_photo_search(message: types.Message, state: FSMContext):
-    breeds_dog = ["Корги", "Лабрадор", "Немецкая овчарка", "Хаски", "Мопс", "Дворняжка", "Бигль", "Пудель"]
-    breeds_cat = ["Мейн-кун", "Британская короткошёрстная", "Сфинкс", "Дворовая", "Персидская", "Шотландская вислоухая", "Бенгальская"]
-    colors = ["рыжий", "чёрный", "белый", "серый", "палевый", "трёхцветный", "тигровый", "пятнистый"]
-    
-    is_dog = random.choice([True, False])
-    breed = random.choice(breeds_dog if is_dog else breeds_cat)
-    color = random.choice(colors)
-    size = random.choice(["маленький", "средний", "крупный"])
-    confidence = random.randint(75, 98)
-    
-    recommendation = (
-        "💡 **Рекомендация:**\n"
-        "Если вы ищете это животное, обязательно укажите породу, окрас и особые приметы в объявлении. "
-        "Чем больше деталей, тем выше шанс найти хозяина!\n\n"
-        "🔗 Проверьте объявления в /list или создайте новое через главное меню."
-    )
-    
-    await message.answer(
-        f"🔍 **Результат анализа:**\n"
-        f"━━━━━━━━━━━━━━━━━━\n"
-        f"🐾 Порода: **{breed}** (уверенность {confidence}%)\n"
-        f"🎨 Окрас: **{color}**\n"
-        f"📏 Размер: **{size}**\n"
-        f"━━━━━━━━━━━━━━━━━━\n\n"
-        f"{recommendation}",
-        parse_mode="Markdown"
-    )
-    
-    cursor.execute("UPDATE users SET points = points + 5 WHERE user_id = ?", (message.from_user.id,))
-    conn.commit()
-    await state.clear()
 
 # ============================================================
 # ИГРОВОЙ ЦЕНТР
@@ -533,7 +448,7 @@ async def process_game_center(callback: CallbackQuery, state: FSMContext):
     )
     await state.clear()
 
-# --- ИГРА 1: КВЕСТ "СПАСИ ДРУГА" (Ветвящийся) ---
+# --- ИГРА 1: КВЕСТ "СПАСИ ДРУГА" ---
 @dp.callback_query(F.data == "game_quest")
 async def quest_start(callback: CallbackQuery):
     await callback.answer()
@@ -565,8 +480,7 @@ async def q1_a(callback: CallbackQuery):
         [InlineKeyboardButton(text="Завернуть в куртку", callback_data="q2_a"), InlineKeyboardButton(text="Бежать в ветклинику", callback_data="q2_b")]
     ])
     await callback.message.edit_text(
-        "Ты берешь щенка на руки. Он теплый, но очень худой.\n"
-        "Что делать дальше?",
+        "Ты берешь щенка на руки. Он теплый, но очень худой.\nЧто делать дальше?",
         reply_markup=kb
     )
 
@@ -583,11 +497,10 @@ async def q1_bad_end(callback: CallbackQuery):
 async def q2_a(callback: CallbackQuery):
     await callback.answer()
     kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="Дать воды", callback_data="q3_a"), InlineKeyboardButton(text="Купить корм в магазине", callback_data="q3_b")]
+        [InlineKeyboardButton(text="Дать воды", callback_data="q3_a"), InlineKeyboardButton(text="Купить корм", callback_data="q3_b")]
     ])
     await callback.message.edit_text(
-        "Ты заворачиваешь щенка в куртку. Он успокаивается, но явно голоден.\n"
-        "Что ты сделаешь?",
+        "Ты заворачиваешь щенка в куртку. Он успокаивается, но явно голоден.\nЧто ты сделаешь?",
         reply_markup=kb
     )
 
@@ -598,8 +511,7 @@ async def q2_b(callback: CallbackQuery):
         [InlineKeyboardButton(text="Ждать врача", callback_data="q3_c"), InlineKeyboardButton(text="Оставить в клинике", callback_data="q3_d")]
     ])
     await callback.message.edit_text(
-        "Ты бежишь в ветклинику. Врач говорит, что щенок здоров, просто истощен.\n"
-        "Что будешь делать?",
+        "Ты бежишь в ветклинику. Врач говорит, что щенок здоров, просто истощен.\nЧто будешь делать?",
         reply_markup=kb
     )
 
@@ -610,11 +522,11 @@ async def q3_any(callback: CallbackQuery):
     conn.commit()
     await callback.message.edit_text(
         "Ты принял важное решение. Щенок спасен и нашел новый дом!\n"
-        "✅ **Квест завершен!** +20 кармы. (Продолжение следует...)",
+        "✅ **Квест завершен!** +20 кармы.",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 В игры", callback_data="game_center")]])
     )
 
-# --- ИГРА 2: ТАМАГОЧИ (С магазином) ---
+# --- ИГРА 2: ТАМАГОЧИ ---
 @dp.callback_query(F.data == "game_tamagotchi")
 async def tamagotchi_start(callback: CallbackQuery, state: FSMContext):
     await callback.answer()
@@ -627,10 +539,7 @@ async def tamagotchi_start(callback: CallbackQuery, state: FSMContext):
             [InlineKeyboardButton(text="🐱 Котик", callback_data="pet_cat")],
             [InlineKeyboardButton(text="🐶 Собачка", callback_data="pet_dog")]
         ])
-        await callback.message.edit_text(
-            "🐾 **Давай заведем питомца!**\n\nКого ты хочешь?",
-            reply_markup=kb
-        )
+        await callback.message.edit_text("🐾 **Давай заведем питомца!**\n\nКого ты хочешь?", reply_markup=kb)
     else:
         pet_name, pet_type, pet_char, hunger, mood, pet_item = row
         hunger = max(0, hunger - 5)
@@ -671,10 +580,7 @@ async def tama_shop(callback: CallbackQuery):
         [InlineKeyboardButton(text="Купить домик (50 кармы)", callback_data="buy_house")],
         [InlineKeyboardButton(text="🔙 Назад", callback_data="game_tamagotchi")]
     ])
-    await callback.message.edit_text(
-        "🛒 **Магазин аксессуаров**\n\nВыбери, что купить:",
-        reply_markup=kb
-    )
+    await callback.message.edit_text("🛒 **Магазин аксессуаров**\n\nВыбери, что купить:", reply_markup=kb)
 
 @dp.callback_query(F.data.startswith("buy_"))
 async def buy_item(callback: CallbackQuery):
@@ -694,7 +600,7 @@ async def buy_item(callback: CallbackQuery):
         await callback.answer(f"Куплено: {item_names[item]}! +20 настроения")
         await tamagotchi_start(callback, None)
     else:
-        await callback.answer("Недостаточно кармы! Заработай её в квестах или на объявлениях.")
+        await callback.answer("Недостаточно кармы!")
 
 @dp.callback_query(F.data == "tama_train")
 async def tama_train(callback: CallbackQuery):
@@ -703,10 +609,7 @@ async def tama_train(callback: CallbackQuery):
         [InlineKeyboardButton(text="Учить 'Сидеть' (5 кармы)", callback_data="train_sit")],
         [InlineKeyboardButton(text="Учить 'Дай лапу' (10 кармы)", callback_data="train_paw")]
     ])
-    await callback.message.edit_text(
-        "🎓 **Дрессировка**\n\nЧто будем учить?",
-        reply_markup=kb
-    )
+    await callback.message.edit_text("🎓 **Дрессировка**\n\nЧто будем учить?", reply_markup=kb)
 
 @dp.callback_query(F.data == "train_sit")
 async def train_sit(callback: CallbackQuery):
@@ -717,10 +620,7 @@ async def train_sit(callback: CallbackQuery):
     if points >= 5:
         cursor.execute("UPDATE users SET points = points - 5, pet_mood = min(100, pet_mood + 15) WHERE user_id = ?", (user_id,))
         conn.commit()
-        await callback.message.edit_text(
-            "🎓 **Успех!**\n\nТвой питомец выучил команду 'Сидеть'! (-5 кармы, +15 настроения)",
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 К питомцу", callback_data="game_tamagotchi")]])
-        )
+        await callback.message.edit_text("🎓 **Успех!** Питомец выучил 'Сидеть'! (-5 кармы, +15 настроения)", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 К питомцу", callback_data="game_tamagotchi")]]))
     else:
         await callback.answer("Недостаточно кармы!")
 
@@ -733,10 +633,7 @@ async def train_paw(callback: CallbackQuery):
     if points >= 10:
         cursor.execute("UPDATE users SET points = points - 10, pet_mood = min(100, pet_mood + 25) WHERE user_id = ?", (user_id,))
         conn.commit()
-        await callback.message.edit_text(
-            "🎓 **Отлично!**\n\nТвой питомец выучил команду 'Дай лапу'! (-10 кармы, +25 настроения)",
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 К питомцу", callback_data="game_tamagotchi")]])
-        )
+        await callback.message.edit_text("🎓 **Отлично!** Питомец выучил 'Дай лапу'! (-10 кармы, +25 настроения)", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 К питомцу", callback_data="game_tamagotchi")]]))
     else:
         await callback.answer("Недостаточно кармы!")
 
@@ -759,63 +656,138 @@ async def tama_walk(callback: CallbackQuery):
 @dp.callback_query(F.data == "tama_sleep")
 async def tama_sleep(callback: CallbackQuery):
     await callback.answer("Тссс...")
-    await callback.message.edit_text(
-        "💤 **Питомец уснул.**\n\nОн набирается сил. Загляни позже!",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 К питомцу", callback_data="game_tamagotchi")]])
-    )
+    await callback.message.edit_text("💤 **Питомец уснул.**\n\nОн набирается сил. Загляни позже!", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 К питомцу", callback_data="game_tamagotchi")]]))
 
 # --- ИГРА 3: ПРАВДА ИЛИ МИФ ---
+MYTHS = [
+    ("Собакам нельзя давать шоколад", True, "Шоколад содержит теобромин, смертельно опасный для собак."),
+    ("Кошки всегда приземляются на лапы", False, "Это миф. Они могут травмироваться при падении с высоты."),
+    ("Собаки видят мир черно-белым", False, "Они различают синий и желтый спектры."),
+    ("У кошек 9 жизней", False, "Это миф, но они очень живучи."),
+    ("Собаки могут чувствовать запах страха", True, "Они улавливают феромоны, связанные со стрессом."),
+    ("Кошки не чувствуют сладкий вкус", True, "У них нет рецепторов к сладкому."),
+    ("Собак можно кормить виноградом", False, "Виноград и изюм токсичны для почек собак."),
+    ("Кошки спят около 16 часов в сутки", True, "Это норма для взрослых кошек."),
+    ("Собаки понимают до 250 слов и жестов", True, "Это как у 2-летнего ребенка."),
+    ("Кошки боятся воды", False, "Некоторые породы (мейн-кун) любят воду."),
+    ("У собак потеют только подушечки лап", True, "Так они охлаждаются."),
+    ("Собакам можно давать трубчатые кости", False, "Они могут расколоться и поранить кишечник."),
+    ("У кошек есть третье веко", True, "Оно видно, когда кошка спит или болеет."),
+    ("Собаки различают запахи в 1000 раз лучше людей", True, "Это правда."),
+    ("Кошки не любят шум", True, "Они пугаются громких звуков."),
+    ("Собакам можно давать лук и чеснок", False, "Они разрушают эритроциты."),
+    ("Собаки видят сны", True, "Как и люди, они видят сны в фазе быстрого сна."),
+    ("Кошки мурлычут только от удовольствия", False, "Мурлыканье также успокаивает и лечит."),
+    ("Собаки могут запоминать лица людей", True, "Они узнают хозяев по лицу."),
+    ("Кошки могут пить морскую воду", True, "В небольших количествах их почки справляются."),
+    ("Собакам нельзя давать сырую рыбу", True, "Она может содержать паразитов."),
+    ("У кошек 230 костей", True, "Это больше, чем у человека (206)."),
+    ("Собаки могут улыбаться", True, "Они имитируют улыбку хозяина."),
+    ("Кошки могут спать с открытыми глазами", True, "Они так отдыхают."),
+    ("Собакам можно давать кофе", False, "Кофеин токсичен для собак."),
+    ("Кошки царапают мебель, чтобы точить когти", True, "Это инстинкт."),
+    ("Собаки могут выть от одиночества", True, "Они так выражают тревогу."),
+    ("Кошки могут тереться о ноги, чтобы оставить запах", True, "Так они метят территорию."),
+    ("Собакам можно давать остатки со стола", False, "Это вредно для их пищеварения."),
+    ("Кошки могут спать на спине, когда чувствуют себя в безопасности", True, "Это признак доверия.")
+]
+
 @dp.callback_query(F.data == "game_myth")
 async def myth_start(callback: CallbackQuery):
     await callback.answer()
+    myth = random.choice(MYTHS)
+    text, is_true, explanation = myth
+    correct_flag = "right" if is_true else "false"
     kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="Правда ✅", callback_data="myth_right")],
-        [InlineKeyboardButton(text="Миф ❌", callback_data="myth_false")]
+        [InlineKeyboardButton(text="Правда ✅", callback_data=f"myth_ans_right_{correct_flag}")],
+        [InlineKeyboardButton(text="Миф ❌", callback_data=f"myth_ans_false_{correct_flag}")]
     ])
-    await callback.message.edit_text(
-        "🧠 **Правда или Миф**\n\n"
-        "Вопрос: Правда ли, что собакам категорически нельзя давать шоколад?",
-        reply_markup=kb
-    )
+    await callback.message.edit_text(f"🧠 **Правда или Миф**\n\n{text}?", reply_markup=kb)
 
-@dp.callback_query(F.data == "myth_right")
-async def myth_right(callback: CallbackQuery):
+@dp.callback_query(F.data.startswith("myth_ans_"))
+async def myth_answer(callback: CallbackQuery):
     await callback.answer()
-    cursor.execute("UPDATE users SET points = points + 5 WHERE user_id = ?", (callback.from_user.id,))
-    conn.commit()
-    await callback.message.edit_text(
-        "✅ **Верно!** Шоколад содержит теобромин, который смертельно опасен для собак. +5 кармы.\n\n"
-        "Хочешь еще вопрос? /game_myth",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 В игры", callback_data="game_center")]])
-    )
-
-@dp.callback_query(F.data == "myth_false")
-async def myth_false(callback: CallbackQuery):
-    await callback.answer()
-    await callback.message.edit_text(
-        "❌ **Это правда!** Собакам нельзя давать шоколад. Это может убить их.\n\n"
-        "Хочешь еще вопрос? /game_myth",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 В игры", callback_data="game_center")]])
-    )
+    parts = callback.data.split("_")
+    user_choice = parts[2]
+    correct_choice = parts[3]
+    
+    if user_choice == correct_choice:
+        cursor.execute("UPDATE users SET points = points + 5 WHERE user_id = ?", (callback.from_user.id,))
+        conn.commit()
+        text = "✅ **Верно!** +5 кармы."
+    else:
+        text = "❌ **Ошибка!** Правильный ответ: " + ("Правда" if correct_choice == "right" else "Миф")
+    
+    await callback.message.edit_text(text + "\n\nХочешь еще вопрос?", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 В игры", callback_data="game_center")]]))
 
 # --- ИГРА 4: ОНЛАЙН-ВИКТОРИНА ---
+QUIZ_QUESTIONS = [
+    {"q": "Сколько лет живут кошки в среднем?", "options": ["5-7 лет", "10-15 лет", "20-25 лет"], "answer": 1},
+    {"q": "Какое животное считается символом мудрости?", "options": ["Собака", "Сова", "Кошка"], "answer": 1},
+    {"q": "Что нельзя давать собакам?", "options": ["Мясо", "Шоколад", "Воду"], "answer": 1},
+    {"q": "Какая порода собак самая маленькая?", "options": ["Чихуахуа", "Мопс", "Пудель"], "answer": 0},
+    {"q": "Сколько часов в сутки спят кошки?", "options": ["8-10", "12-14", "16-20"], "answer": 2},
+    {"q": "Какое из этих растений опасно для кошек?", "options": ["Роза", "Лилия", "Ромашка"], "answer": 1},
+    {"q": "Что означает, если собака виляет хвостом?", "options": ["Злость", "Радость", "Страх"], "answer": 1},
+    {"q": "Какая порода кошек самая крупная?", "options": ["Мейн-кун", "Сфинкс", "Британская"], "answer": 0},
+    {"q": "Что нельзя давать кошкам?", "options": ["Рыбу", "Молоко", "Мясо"], "answer": 1},
+    {"q": "Сколько зубов у взрослой собаки?", "options": ["28", "42", "32"], "answer": 1},
+    {"q": "Какое животное видит в темноте лучше всех?", "options": ["Собака", "Кошка", "Сова"], "answer": 1},
+    {"q": "Какая порода собак считается самой умной?", "options": ["Бордер-колли", "Лабрадор", "Хаски"], "answer": 0},
+    {"q": "Что означает, если кошка мурлычет?", "options": ["Злость", "Удовольствие", "Голод"], "answer": 1},
+    {"q": "Какое из этих животных не является домашним?", "options": ["Хорек", "Волк", "Кролик"], "answer": 1},
+    {"q": "Сколько лап у собаки?", "options": ["2", "4", "6"], "answer": 1},
+    {"q": "Какая порода собак самая быстрая?", "options": ["Грейхаунд", "Овчарка", "Бульдог"], "answer": 0},
+    {"q": "Какое из этих лакомств полезно для собак?", "options": ["Шоколад", "Морковь", "Виноград"], "answer": 1},
+    {"q": "Сколько живут собаки в среднем?", "options": ["5-7 лет", "10-15 лет", "20-25 лет"], "answer": 1},
+    {"q": "Какая порода кошек не имеет шерсти?", "options": ["Сфинкс", "Мейн-кун", "Персидская"], "answer": 0},
+    {"q": "Что делать, если собака потерялась?", "options": ["Ждать", "Искать", "Кричать"], "answer": 1},
+    {"q": "Какая порода собак самая большая?", "options": ["Немецкий дог", "Лабрадор", "Бульдог"], "answer": 0},
+    {"q": "Сколько ушей у кошки?", "options": ["1", "2", "4"], "answer": 1},
+    {"q": "Что любят есть кошки?", "options": ["Мясо", "Траву", "Фрукты"], "answer": 0},
+    {"q": "Какая порода собак лучше всех плавает?", "options": ["Лабрадор", "Мопс", "Хаски"], "answer": 0},
+    {"q": "Сколько глаз у собаки?", "options": ["1", "2", "3"], "answer": 1},
+    {"q": "Что означает, если кошка шипит?", "options": ["Злость", "Радость", "Испуг"], "answer": 2},
+    {"q": "Какое из этих животных может жить дома?", "options": ["Лев", "Тигр", "Кошка"], "answer": 2},
+    {"q": "Сколько хвостов у кошки?", "options": ["0", "1", "2"], "answer": 1},
+    {"q": "Что любят делать собаки?", "options": ["Гулять", "Спать", "Есть"], "answer": 0},
+    {"q": "Какая порода собак самая пушистая?", "options": ["Пудель", "Чау-чау", "Хаски"], "answer": 1},
+    {"q": "Как называется детеныш кошки?", "options": ["Щенок", "Котенок", "Малыш"], "answer": 1},
+    {"q": "Как называется детеныш собаки?", "options": ["Щенок", "Котенок", "Малыш"], "answer": 0},
+    {"q": "Что нужно делать с собакой каждый день?", "options": ["Гулять", "Купать", "Стричь"], "answer": 0},
+    {"q": "Какая порода кошек самая популярная?", "options": ["Британская", "Мейн-кун", "Сфинкс"], "answer": 0},
+    {"q": "Что нельзя делать с собакой?", "options": ["Кормить", "Бить", "Гулять"], "answer": 1},
+    {"q": "Какая порода собак самая маленькая?", "options": ["Чихуахуа", "Пекинес", "Мопс"], "answer": 0},
+    {"q": "Сколько лет живут собаки мелких пород?", "options": ["5-7", "10-15", "20-25"], "answer": 1},
+    {"q": "Как называется наука о животных?", "options": ["Биология", "Зоология", "Экология"], "answer": 1},
+    {"q": "Что едят кошки?", "options": ["Мясо", "Траву", "Все подряд"], "answer": 0},
+    {"q": "Какая порода собак лучше всех охраняет?", "options": ["Овчарка", "Лабрадор", "Мопс"], "answer": 0},
+    {"q": "Что нужно собаке для счастья?", "options": ["Игрушки", "Любовь", "Всё вышеперечисленное"], "answer": 2},
+    {"q": "Какое из этих животных самое умное?", "options": ["Кошка", "Собака", "Попугай"], "answer": 1},
+    {"q": "Что означает, если кошка приносит игрушку?", "options": ["Злость", "Игра", "Голод"], "answer": 1},
+    {"q": "Какая порода кошек самая быстрая?", "options": ["Египетская мау", "Мейн-кун", "Британская"], "answer": 0},
+    {"q": "Сколько живут кошки?", "options": ["5-10", "10-15", "15-20"], "answer": 2},
+    {"q": "Что любят кошки?", "options": ["Спать", "Играть", "Все вышеперечисленное"], "answer": 2},
+    {"q": "Какая порода собак самая популярная?", "options": ["Лабрадор", "Хаски", "Мопс"], "answer": 0},
+    {"q": "Что делать, если у собаки высокая температура?", "options": ["Ждать", "Вести к врачу", "Дать таблетку"], "answer": 1},
+    {"q": "Как называется дом для собаки?", "options": ["Будка", "Гнездо", "Нора"], "answer": 0},
+    {"q": "Как называется дом для кошки?", "options": ["Будка", "Лежанка", "Нора"], "answer": 1}
+]
+
 @dp.callback_query(F.data == "game_quiz")
 async def quiz_start(callback: CallbackQuery):
     await callback.answer()
-    questions = [
-        {"q": "Сколько лет живут кошки в среднем?", "options": ["5-7 лет", "10-15 лет", "20-25 лет"], "answer": 1},
-        {"q": "Какое животное считается символом мудрости?", "options": ["Собака", "Сова", "Кошка"], "answer": 1},
-        {"q": "Что нельзя давать собакам?", "options": ["Мясо", "Шоколад", "Воду"], "answer": 1}
-    ]
-    q = random.choice(questions)
+    q = random.choice(QUIZ_QUESTIONS)
+    options = q["options"].copy()
+    correct_option = options[q["answer"]]
+    random.shuffle(options)
+    new_answer_index = options.index(correct_option)
+    
     kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=opt, callback_data=f"quiz_ans_{i}_{q['answer']}")]
-        for i, opt in enumerate(q["options"])
+        [InlineKeyboardButton(text=opt, callback_data=f"quiz_ans_{i}_{new_answer_index}")]
+        for i, opt in enumerate(options)
     ])
-    await callback.message.edit_text(
-        f"⚡ **Онлайн-викторина**\n\n{q['q']}",
-        reply_markup=kb
-    )
+    await callback.message.edit_text(f"⚡ **Онлайн-викторина**\n\n{q['q']}", reply_markup=kb)
 
 @dp.callback_query(F.data.startswith("quiz_ans_"))
 async def quiz_answer(callback: CallbackQuery):
@@ -827,15 +799,9 @@ async def quiz_answer(callback: CallbackQuery):
     if chosen == correct:
         cursor.execute("UPDATE users SET points = points + 5 WHERE user_id = ?", (callback.from_user.id,))
         conn.commit()
-        await callback.message.edit_text(
-            "✅ **Правильно!** +5 кармы. Ты настоящий знаток животных!",
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 В игры", callback_data="game_center")]])
-        )
+        await callback.message.edit_text("✅ **Правильно!** +5 кармы. Ты настоящий знаток животных!", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 В игры", callback_data="game_center")]]))
     else:
-        await callback.message.edit_text(
-            "❌ **Неверно.** Но ты можешь попробовать ещё раз!",
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 В игры", callback_data="game_center")]])
-        )
+        await callback.message.edit_text("❌ **Неверно.** Но ты можешь попробовать ещё раз!", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 В игры", callback_data="game_center")]]))
 
 # ============================================================
 # СПИСОК, РЕШЕНО, ЖАЛОБА, СТАТИСТИКА, КАРМА, ДОНАТ
