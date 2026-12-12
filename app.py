@@ -25,9 +25,21 @@ ADMIN_ID = 5262638059
 conn = sqlite3.connect('ivacevichi_pets.db')
 cursor = conn.cursor()
 
-cursor.execute('''CREATE TABLE IF NOT EXISTS pets (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, type TEXT, kind TEXT, photo_id TEXT, breed TEXT, description TEXT, contact TEXT, status TEXT DEFAULT 'active', points INTEGER DEFAULT 0, date_added TIMESTAMP DEFAULT CURRENT_TIMESTAMP)''')
-cursor.execute('''CREATE TABLE IF NOT EXISTS users (user_id INTEGER PRIMARY KEY, points INTEGER DEFAULT 0, name TEXT, subscribed_kind TEXT, diary_entry TEXT, last_tip_index INTEGER DEFAULT 0)''')
-cursor.execute('''CREATE TABLE IF NOT EXISTS users_quest (user_id INTEGER PRIMARY KEY, current_node TEXT, cat_score INTEGER DEFAULT 50, dog_score INTEGER DEFAULT 50, health INTEGER DEFAULT 100, mood INTEGER DEFAULT 80)''')
+# Основная таблица объявлений
+cursor.execute('''CREATE TABLE IF NOT EXISTS pets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, type TEXT, kind TEXT, photo_id TEXT, 
+    breed TEXT, description TEXT, contact TEXT, status TEXT DEFAULT 'active', 
+    points INTEGER DEFAULT 0, date_added TIMESTAMP DEFAULT CURRENT_TIMESTAMP)''')
+
+# Таблица пользователей (карма, дневник, советы)
+cursor.execute('''CREATE TABLE IF NOT EXISTS users (
+    user_id INTEGER PRIMARY KEY, points INTEGER DEFAULT 0, name TEXT, 
+    subscribed_kind TEXT, diary_entry TEXT, last_tip_index INTEGER DEFAULT 0)''')
+
+# Таблица для Мемори (состояние игры)
+cursor.execute('''CREATE TABLE IF NOT EXISTS memory_game (
+    user_id INTEGER PRIMARY KEY, board TEXT, open_cards TEXT, moves INTEGER DEFAULT 0)''')
+
 conn.commit()
 
 # ============================================================
@@ -46,8 +58,12 @@ stars.setup(dp)
 # СОСТОЯНИЯ
 # ============================================================
 class Form(StatesGroup):
-    choosing_type = State(); choosing_kind = State(); waiting_for_photo = State()
-    waiting_for_description = State(); waiting_for_contact = State(); waiting_for_diary = State()
+    choosing_type = State()
+    choosing_kind = State()
+    waiting_for_photo = State()
+    waiting_for_description = State()
+    waiting_for_contact = State()
+    waiting_for_diary = State()
 
 # ============================================================
 # КЛАВИАТУРЫ
@@ -71,175 +87,25 @@ def get_main_menu():
     return InlineKeyboardMarkup(inline_keyboard=kb)
 
 def get_pet_kind_menu():
-    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🐱 Котик", callback_data="kind_cat")], [InlineKeyboardButton(text="🐶 Собачка", callback_data="kind_dog")], [InlineKeyboardButton(text="❓ Другое", callback_data="kind_other")]])
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🐱 Котик", callback_data="kind_cat")],
+        [InlineKeyboardButton(text="🐶 Собачка", callback_data="kind_dog")],
+        [InlineKeyboardButton(text="❓ Другое", callback_data="kind_other")]
+    ])
 
 def get_skip_menu():
-    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="📸 Отправить фото", callback_data="send_photo")], [InlineKeyboardButton(text="⏭ Пропустить фото", callback_data="skip_photo")]])
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="📸 Отправить фото", callback_data="send_photo")],
+        [InlineKeyboardButton(text="⏭ Пропустить фото", callback_data="skip_photo")]
+    ])
 
 def get_game_menu():
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🕵️ Квест: Котопес (RPG)", callback_data="game_catdog")],
-        [InlineKeyboardButton(text="🧠 Правда или Миф", callback_data="game_myth")],
-        [InlineKeyboardButton(text="⚡ Онлайн-викторина", callback_data="game_quiz")],
+        [InlineKeyboardButton(text="🧠 Мемори (4х4)", callback_data="game_memory")],
+        [InlineKeyboardButton(text="⚖️ Правда или Миф (30)", callback_data="game_myth")],
+        [InlineKeyboardButton(text="⚡ Онлайн-викторина (50)", callback_data="game_quiz")],
         [InlineKeyboardButton(text="🔙 Назад в меню", callback_data="back_to_menu")]
     ])
-
-# ============================================================
-# RPG-КВЕСТ "ОДИН ДЕНЬ ИЗ ЖИЗНИ КОТОПСА" (Глубокий)
-# ============================================================
-QUEST_NODES = {
-    "start": {
-        "text": "☀️ **07:00 утра.** Глаза открылись одновременно.\n\n🐶 Собачья голова хочет нестись к миске и грызть тапок.\n🐱 Кошачья голова требует лежать и презирать мир.\n\nЧто делаем?",
-        "options": [
-            {"text": "Рвануть к миске (Пес)", "next_node": "breakfast_dog", "effects": {"dog": 10, "cat": -5, "mood": 10}},
-            {"text": "Вцепиться в ковер (Кот)", "next_node": "bed_war", "effects": {"cat": 10, "dog": -5, "mood": -10}},
-            {"text": "Пойти боком (Компромисс)", "next_node": "walk_sideways", "effects": {"cat": 5, "dog": 5, "mood": 20, "health": -5}}
-        ]
-    },
-    "breakfast_dog": {
-        "text": "🍖 Ты съел паштет. Пес ликует. Кошачья голова брезгливо отворачивается. Звонок в дверь.",
-        "options": [
-            {"text": "Гавкнуть", "next_node": "door_dog", "effects": {"dog": 10, "mood": 5}},
-            {"text": "Спрятаться", "next_node": "door_cat", "effects": {"cat": 10, "health": -10}}
-        ]
-    },
-    "bed_war": {
-        "text": "🛏️ Ты вцепился в ковер. Кот доволен, Пес скучает.",
-        "options": [
-            {"text": "Выпутаться и бежать", "next_node": "escape_dog", "effects": {"dog": 10, "health": -5}},
-            {"text": "Лежать и страдать", "next_node": "suffer_cat", "effects": {"cat": 10, "mood": -5}}
-        ]
-    },
-    "walk_sideways": {
-        "text": "🚶‍♂️ Ты пошел боком. Навстречу соседский пес.",
-        "options": [
-            {"text": "Играть", "next_node": "meet_dog", "effects": {"dog": 15, "mood": 15}},
-            {"text": "Залезть на дерево", "next_node": "tree_cat", "effects": {"cat": 15, "health": -5}}
-        ]
-    },
-    "door_dog": {
-        "text": "🚪 Почтальон! Пес в восторге.",
-        "options": [
-            {"text": "Укусить", "next_node": "chaos_bite", "effects": {"dog": 10, "health": -20}},
-            {"text": "Обнюхать", "next_node": "harmony_post", "effects": {"dog": 5, "cat": 5}}
-        ]
-    },
-    "door_cat": {
-        "text": "🚪 Ты спрятался под диван.",
-        "options": [
-            {"text": "Сидеть тихо", "next_node": "cat_win", "effects": {"cat": 15}},
-            {"text": "Выглянуть", "next_node": "harmony_post", "effects": {"cat": 5, "dog": 5}}
-        ]
-    },
-    "escape_dog": {
-        "text": "🏃 Ты выпутался. Пес хочет на улицу.",
-        "options": [
-            {"text": "Бежать", "next_node": "dog_win", "effects": {"dog": 20, "mood": 15}},
-            {"text": "Остаться", "next_node": "harmony_post", "effects": {"cat": 5, "dog": 5}}
-        ]
-    },
-    "suffer_cat": {
-        "text": "😿 Ты лежишь в ковре.",
-        "options": [
-            {"text": "Спать", "next_node": "cat_win", "effects": {"cat": 20, "mood": -5}},
-            {"text": "Встать", "next_node": "harmony_post", "effects": {"cat": 5, "dog": 5}}
-        ]
-    },
-    "meet_dog": {
-        "text": "🐕 Соседский пес предлагает играть.",
-        "options": [
-            {"text": "Играть", "next_node": "dog_win", "effects": {"dog": 20, "mood": 20}},
-            {"text": "Уйти", "next_node": "cat_win", "effects": {"cat": 10, "mood": -5}}
-        ]
-    },
-    "tree_cat": {
-        "text": "🌳 Ты на дереве. Кот доволен.",
-        "options": [
-            {"text": "Сидеть", "next_node": "cat_win", "effects": {"cat": 20, "mood": 10}},
-            {"text": "Спуститься", "next_node": "harmony_post", "effects": {"cat": 5, "dog": 5}}
-        ]
-    },
-    "chaos_bite": {
-        "text": "💥 Ты укусил почтальона! Хозяин в ярости.",
-        "options": [
-            {"text": "Бежать", "next_node": "end_chaos", "effects": {"health": -30}},
-            {"text": "Спрятаться", "next_node": "end_chaos", "effects": {"health": -20}}
-        ]
-    },
-    "harmony_post": {
-        "text": "🕊️ Ты нашел баланс. День прошел спокойно.",
-        "options": [{"text": "Завершить день", "next_node": "end_harmony", "effects": {}}]
-    },
-    "end_harmony": {"text": "🏆 **ИДЕАЛЬНАЯ ГАРМОНИЯ!** Ты нашел баланс.", "options": []},
-    "cat_win": {"text": "🐱 **ДОМИНИРОВАНИЕ КОТА!** Весь день спал.", "options": []},
-    "dog_win": {"text": "🐶 **ДОМИНИРОВАНИЕ ПСА!** Весь день бегал.", "options": []},
-    "end_chaos": {"text": "💥 **ПОЛНЫЙ ХАОС!** Ты разгромил дом. Гейм-овер.", "options": []}
-}
-
-def get_quest_stats(user_id):
-    cursor.execute("SELECT current_node, cat_score, dog_score, health, mood FROM users_quest WHERE user_id = ?", (user_id,))
-    row = cursor.fetchone()
-    return {"node": row[0], "cat": row[1], "dog": row[2], "health": row[3], "mood": row[4]} if row else None
-
-def save_quest_stats(user_id, node, cat, dog, health, mood):
-    cursor.execute('''INSERT INTO users_quest (user_id, current_node, cat_score, dog_score, health, mood) VALUES (?, ?, ?, ?, ?, ?)
-        ON CONFLICT(user_id) DO UPDATE SET current_node=excluded.current_node, cat_score=excluded.cat_score, dog_score=excluded.dog_score, health=excluded.health, mood=excluded.mood''', (user_id, node, cat, dog, health, mood))
-    conn.commit()
-
-def build_status_bar(cat, dog, health, mood):
-    cat = max(0, min(100, cat)); dog = max(0, min(100, dog)); health = max(0, min(100, health)); mood = max(0, min(100, mood))
-    return f"🐱 Кот: {cat}% | 🐶 Пес: {dog}%\n❤️ Здоровье: {health}% | 😊 Настроение: {mood}%\n━━━━━━━━━━━━━━━━━━\n"
-
-def get_quest_keyboard(node_id):
-    node = QUEST_NODES.get(node_id)
-    if not node or not node["options"]:
-        return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 В меню", callback_data="back_to_menu")]])
-    buttons = []
-    for i, opt in enumerate(node["options"]):
-        buttons.append([InlineKeyboardButton(text=opt["text"], callback_data=f"q_{node_id}_{i}")])
-    return InlineKeyboardMarkup(inline_keyboard=buttons)
-
-@dp.callback_query(F.data == "game_catdog")
-async def start_quest(callback: CallbackQuery):
-    await callback.answer()
-    save_quest_stats(callback.from_user.id, "start", 50, 50, 100, 80)
-    stats = get_quest_stats(callback.from_user.id)
-    text = build_status_bar(stats['cat'], stats['dog'], stats['health'], stats['mood']) + QUEST_NODES["start"]["text"]
-    await callback.message.edit_text(text, reply_markup=get_quest_keyboard("start"), parse_mode="Markdown")
-
-@dp.callback_query(F.data.startswith("q_"))
-async def process_quest_choice(callback: CallbackQuery):
-    user_id = callback.from_user.id
-    data = callback.data.split("_")
-    if len(data) != 3: return
-    current_node_id = data[1]; option_index = int(data[2])
-    
-    stats = get_quest_stats(user_id)
-    if not stats: await callback.answer("Нажми 'Квест: Котопес'"); return
-
-    node = QUEST_NODES.get(current_node_id)
-    if not node or option_index >= len(node["options"]): return
-        
-    option = node["options"][option_index]
-    next_node_id = option["next_node"]
-    effects = option.get("effects", {})
-
-    new_cat = stats['cat'] + effects.get("cat", 0)
-    new_dog = stats['dog'] + effects.get("dog", 0)
-    new_health = stats['health'] + effects.get("health", 0)
-    new_mood = stats['mood'] + effects.get("mood", 0)
-    
-    if new_health <= 0 or new_mood <= 0:
-        next_node_id = "end_chaos"; new_health = max(0, new_health); new_mood = max(0, new_mood)
-
-    save_quest_stats(user_id, next_node_id, new_cat, new_dog, new_health, new_mood)
-    new_node = QUEST_NODES.get(next_node_id)
-    text = build_status_bar(new_cat, new_dog, new_health, new_mood) + new_node["text"]
-    
-    try:
-        await callback.message.edit_text(text, reply_markup=get_quest_keyboard(next_node_id), parse_mode="Markdown")
-    except Exception: pass
-    await callback.answer()
 
 # ============================================================
 # ХЕНДЛЕРЫ (СТАРТ, АНКЕТЫ)
@@ -261,8 +127,10 @@ async def back_to_menu(callback: CallbackQuery, state: FSMContext):
 @dp.callback_query(Form.choosing_type, F.data.startswith("type_"))
 async def process_type(callback: CallbackQuery, state: FSMContext):
     await callback.answer()
-    if callback.data == "type_lost": await state.update_data(type="lost"); text = "😔 Кто потерялся?"
-    else: await state.update_data(type="found"); text = "🙏 Кого вы нашли?"
+    if callback.data == "type_lost": 
+        await state.update_data(type="lost"); text = "😔 Кто потерялся?"
+    else: 
+        await state.update_data(type="found"); text = "🙏 Кого вы нашли?"
     await callback.message.edit_text(text, reply_markup=get_pet_kind_menu())
     await state.set_state(Form.choosing_kind)
 
@@ -296,7 +164,8 @@ async def process_description(message: types.Message, state: FSMContext):
 @dp.message(Form.waiting_for_contact)
 async def process_contact(message: types.Message, state: FSMContext):
     ud = await state.get_data()
-    cursor.execute("INSERT INTO pets (user_id, type, kind, photo_id, breed, description, contact) VALUES (?, ?, ?, ?, ?, ?, ?)", (message.from_user.id, ud['type'], ud.get('kind', 'other'), ud.get('photo_id'), ud.get('breed'), ud['description'], message.text))
+    cursor.execute("INSERT INTO pets (user_id, type, kind, photo_id, breed, description, contact) VALUES (?, ?, ?, ?, ?, ?, ?)", 
+                   (message.from_user.id, ud['type'], ud.get('kind', 'other'), ud.get('photo_id'), ud.get('breed'), ud['description'], message.text))
     conn.commit()
     cursor.execute("UPDATE users SET points = points + 10 WHERE user_id = ?", (message.from_user.id,))
     conn.commit()
@@ -304,14 +173,17 @@ async def process_contact(message: types.Message, state: FSMContext):
     await state.clear()
 
 # ============================================================
-# ДНЕВНИК, АДРЕСА, РЕЦЕПТЫ, ГЕНЕРАТОР, ВОЗРАСТ, СОВЕТ
+# ДНЕВНИК
 # ============================================================
 @dp.callback_query(F.data == "diary")
 async def diary(c: CallbackQuery):
     await c.answer()
     cursor.execute("SELECT diary_entry FROM users WHERE user_id = ?", (c.from_user.id,))
     txt = cursor.fetchone()[0] or "Пусто"
-    await c.message.edit_text(f"📔 Дневник:\n\n{txt}", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="✍️ Новая запись", callback_data="diary_new")], [InlineKeyboardButton(text="🔙 Назад", callback_data="back_to_menu")]]))
+    await c.message.edit_text(f"📔 Дневник:\n\n{txt}", reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="✍️ Новая запись", callback_data="diary_new")], 
+        [InlineKeyboardButton(text="🔙 Назад", callback_data="back_to_menu")]
+    ]))
 
 @dp.callback_query(F.data == "diary_new")
 async def diary_new(c: CallbackQuery, state: FSMContext):
@@ -330,47 +202,186 @@ async def save_diary(m: types.Message, state: FSMContext):
     await state.clear()
     await m.answer("✅ Записано!", reply_markup=get_main_menu())
 
+# ============================================================
+# АДРЕСА
+# ============================================================
 @dp.callback_query(F.data == "addresses")
 async def addr(c: CallbackQuery):
     await c.answer()
-    txt = "🏥 **Адреса:**\n\nВетклиники:\n1. ул. Лесная, 3\n2. ул. Медовая, 11\n\nЗоомагазины:\n• ул. Депутатская, 47\n• ул. Почтовая, 9\n\nПриют: ул. Сикорского, 5\nВолонтеры: Ольга 8033-323-44-40"
+    txt = (
+        "🏥 **Полезные адреса в Ивацевичах**\n\n"
+        "**Ветклиники:**\n"
+        "1. ул. Лесная, 3 (Пн-Пт 08:00–17:00)\n"
+        "2. ул. Медовая, 11 (Круглосуточно)\n"
+        "📞 +375 33 330-15-58\n\n"
+        "**Зоомагазины:**\n"
+        "• ул. Депутатская, 47\n"
+        "• ул. Почтовая, 9\n"
+        "• ул. Ленина, 15\n\n"
+        "**Приют:**\n"
+        "🏠 ул. Сикорского, 5\n"
+        "📞 Ольга: 8033-323-44-40\n"
+        "📞 Светлана: 8029-525-44-15"
+    )
     await c.message.edit_text(txt, reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Назад", callback_data="back_to_menu")]]), parse_mode="Markdown")
 
-RECIPES = [("Печенье", "Морковь + овсянка."), ("Чипсы", "Курица сушеная."), ("Десерт", "Творог + кефир."), ("Шарики", "Рыба + яйцо."), ("Тыква", "Тыква + овсянка."), ("Лед", "Кефир заморозить."), ("Банан", "Банан + овсянка."), ("Печень", "Печень + морковь."), ("Яблоко", "Яблоко сушеное."), ("Гречка", "Гречка + яйцо.")]
+# ============================================================
+# СОВЕТ ОТ ВОЛОНТЕРА
+# ============================================================
+@dp.callback_query(F.data == "volunteer_advice")
+async def volunteer_advice(c: CallbackQuery):
+    await c.answer()
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🐱 Нашел котенка", callback_data="adv_kitten")],
+        [InlineKeyboardButton(text="🐶 Собака поранила лапу", callback_data="adv_paw")],
+        [InlineKeyboardButton(text="🐕 Щенок грызет мебель", callback_data="adv_chew")],
+        [InlineKeyboardButton(text="🐈 Кошка не ест", callback_data="adv_eat")],
+        [InlineKeyboardButton(text="🔙 Назад", callback_data="back_to_menu")]
+    ])
+    await c.message.edit_text("🆘 **Совет от волонтера**\n\nВыбери ситуацию:", reply_markup=kb)
+
+@dp.callback_query(F.data.startswith("adv_"))
+async def volunteer_advice_text(c: CallbackQuery):
+    await c.answer()
+    t = c.data.split("_")[1]
+    if t == "kitten": txt = "🐱 1. Возьми домой. 2. Дай воды. 3. Позвони волонтерам."
+    elif t == "paw": txt = "🐶 1. Успокой. 2. Промой перекисью. 3. Наложи бинт. 4. К врачу!"
+    elif t == "chew": txt = "🐕 1. Не ругай. 2. Убери провода. 3. Купи игрушки."
+    else: txt = "🐈 1. Проверь воду. 2. Проверь корм. 3. Если >24ч — к врачу!"
+    await c.message.edit_text(txt, reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🆘 Другой совет", callback_data="volunteer_advice")], [InlineKeyboardButton(text="🔙 В меню", callback_data="back_to_menu")]]))
+
+# ============================================================
+# РЕЦЕПТЫ
+# ============================================================
+RECIPES = [
+    ("Печенье из моркови", "🥕 Морковь, овсянка, яйцо. Выпекать 20 мин при 180°C."),
+    ("Куриные чипсы", "🍗 Куриная грудка, сушить 1 час при 100°C."),
+    ("Творожный десерт", "🧀 Творог, кефир, мед. Взбить, заморозить."),
+    ("Печенье из яблок", "🍎 Яблоко, овсянка. Выпекать 15 мин."),
+    ("Рыбные шарики", "🐟 Рыба, яйцо, мука. Отварить."),
+    ("Печенье из тыквы", "🎃 Тыква, овсянка. Запечь 25 мин."),
+    ("Кефирный лед", "🥛 Кефир заморозить в формочках."),
+    ("Печенье из банана", "🍌 Банан, овсянка. Выпекать 15 мин."),
+    ("Мясные палочки", "🥩 Говядина, сушить в духовке."),
+    ("Творожные шарики", "🧀 Творог, яйцо, зелень."),
+    ("Печенье из гречки", "🌾 Гречка, яйцо, морковь."),
+    ("Куриное суфле", "🍗 Курица, яйцо, мука."),
+    ("Лакомство из печени", "🥩 Печень, морковь, яйцо."),
+    ("Яблочные чипсы", "🍎 Яблоко нарезать, сушить."),
+    ("Овсяное печенье", "🌾 Овсянка, кефир, яйцо.")
+]
+
 @dp.callback_query(F.data == "recipes")
-async def rec(c: CallbackQuery):
+async def recipes(c: CallbackQuery):
     await c.answer()
     r = random.choice(RECIPES)
-    await c.message.edit_text(f"🍪 **{r[0]}**\n\n{r[1]}", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔄 Еще", callback_data="recipes")], [InlineKeyboardButton(text="🔙 Назад", callback_data="back_to_menu")]]), parse_mode="Markdown")
+    await c.message.edit_text(f"🍪 **{r[0]}**\n\n{r[1]}", reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🔄 Другой рецепт", callback_data="recipes")],
+        [InlineKeyboardButton(text="🔙 Назад", callback_data="back_to_menu")]
+    ]), parse_mode="Markdown")
+
+# ============================================================
+# ГЕНЕРАТОР КЛИЧЕК (60+)
+# ============================================================
+CAT_M = ["Барсик", "Мурзик", "Васька", "Рыжик", "Пушок", "Тимофей", "Маркиз", "Леопольд", "Кузя", "Феликс", "Гарфилд", "Оскар", "Персик", "Симба", "Тишка"]
+CAT_F = ["Мурка", "Ласка", "Багира", "Клеопатра", "Муся", "Плюша", "Ася", "Тося", "Клякса", "Панда", "Мила", "Кнопа", "Бусинка", "Ириска", "Карамелька"]
+DOG_M = ["Шарик", "Бобик", "Тузик", "Рекс", "Джек", "Макс", "Чарли", "Бим", "Арчи", "Бадди", "Тоби", "Лорд", "Барон", "Цезарь", "Найт"]
+DOG_F = ["Жучка", "Лайка", "Белка", "Стрелка", "Дина", "Лада", "Ева", "Молли", "Бэлла", "Луна", "Соня", "Кира", "Гера", "Ася", "Джесси"]
 
 @dp.callback_query(F.data == "name_generator")
-async def gen(c: CallbackQuery):
+async def name_gen(c: CallbackQuery):
     await c.answer()
-    names = random.sample(["Барсик", "Мурзик", "Шарик", "Рекс", "Луна", "Макс", "Ева", "Чарли"], 3)
-    await c.message.edit_text(f"📛 Клички:\n\n" + "\n".join(names), reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔄 Еще", callback_data="name_generator")], [InlineKeyboardButton(text="🔙 Назад", callback_data="back_to_menu")]]))
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🐱 Кот", callback_data="gen_cat_m"), InlineKeyboardButton(text="🐱 Кошка", callback_data="gen_cat_f")],
+        [InlineKeyboardButton(text="🐶 Пес", callback_data="gen_dog_m"), InlineKeyboardButton(text="🐶 Собака", callback_data="gen_dog_f")],
+        [InlineKeyboardButton(text="🔙 Назад", callback_data="back_to_menu")]
+    ])
+    await c.message.edit_text("📛 Кого?", reply_markup=kb)
 
-@dp.callback_query(F.data == "age_converter")
-async def age(c: CallbackQuery):
+@dp.callback_query(F.data.startswith("gen_"))
+async def name_gen_res(c: CallbackQuery):
     await c.answer()
-    await c.message.edit_text("📅 1 год кошки = 15 лет человека.", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Назад", callback_data="back_to_menu")]]))
+    g = c.data.split("_")[1]
+    if g == "cat_m": n = random.sample(CAT_M, 3); t = "Коту"
+    elif g == "cat_f": n = random.sample(CAT_F, 3); t = "Кошке"
+    elif g == "dog_m": n = random.sample(DOG_M, 3); t = "Псу"
+    else: n = random.sample(DOG_F, 3); t = "Собаке"
+    await c.message.edit_text(f"📛 Клички для {t}:\n\n" + "\n".join(n), reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🔄 Еще", callback_data=c.data)],
+        [InlineKeyboardButton(text="🔙 Назад", callback_data="name_generator")]
+    ]))
+
+# ============================================================
+# КОНВЕРТЕР ВОЗРАСТА
+# ============================================================
+@dp.callback_query(F.data == "age_converter")
+async def age_conv(c: CallbackQuery):
+    await c.answer()
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🐱 Кошка", callback_data="age_cat")],
+        [InlineKeyboardButton(text="🐶 Собака", callback_data="age_dog")],
+        [InlineKeyboardButton(text="🔙 Назад", callback_data="back_to_menu")]
+    ])
+    await c.message.edit_text("📅 Для кого?", reply_markup=kb)
+
+@dp.callback_query(F.data.startswith("age_"))
+async def age_conv_res(c: CallbackQuery):
+    await c.answer()
+    if c.data == "age_cat": txt = "🐱 1 год = 15 лет\n2 = 24\n5 = 36\n10 = 56\n15 = 76"
+    else: txt = "🐶 1 год = 15 лет\n2 = 24\n5 = 36\n10 = 56\n15 = 76"
+    await c.message.edit_text(txt, reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Назад", callback_data="age_converter")]]), parse_mode="Markdown")
+
+# ============================================================
+# СОВЕТ ДНЯ
+# ============================================================
+FACTS = [
+    "Не кормите кошек молоком.", "Собакам нужны прогулки.", "Шоколад смертелен для собак!",
+    "Проверяйте уши и глаза.", "Игрушки снимают стресс.", "Кошки мурлычут для успокоения.",
+    "Собаки чувствуют страх.", "У кошек потеют лапы.", "Собаки видят синее и желтое.",
+    "Лилии опасны для кошек.", "Не оставляйте собак в машине.", "Кошки спят 16 часов.",
+    "Собаки помнят 250 команд.", "У кошек уникальный нос.", "Виноград токсичен для собак.",
+    "Кошки издают 100 звуков.", "Собаки чуют запахи в 1000 раз лучше.", "Кошки не чувствуют сладкое.",
+    "Обрабатывайте от клещей.", "Кошки пьют морскую воду.", "Собаки видят сны.",
+    "У кошек 230 костей.", "Собаки понимают 200 слов.", "Мейн-куны любят воду.",
+    "Не давайте трубчатые кости.", "Кошки используют усы.", "Собаки потеют через лапы.",
+    "У кошек третье веко.", "Собаки чувствуют землетрясения.", "Кошки лечат мурлыканьем.",
+    "Не кормите жирным.", "Кошки метят территорию.", "Собаки улыбаются.",
+    "Кошки видят в темноте.", "Собаки различают цвета.", "Кошки спят до 20 часов.",
+    "Нужна социализация.", "Кошки живут до 20 лет.", "Собаки чувствуют болезни.",
+    "Кошки не любят шум.", "Собаки помогают инвалидам.", "Кошки компаньоны.",
+    "Чистите зубы собаке.", "Кошки стрессуют при переезде.", "Собаки запоминают лица.",
+    "Кошки не любят тискать.", "Собаки учат 'нельзя'.", "Кошки привередливы.",
+    "Собаки защищают хозяина.", "Кошки дружат с детьми."
+]
 
 @dp.callback_query(F.data == "tip_of_day")
 async def tip(c: CallbackQuery):
     await c.answer()
-    await c.message.edit_text("💡 Не кормите кошек молоком!", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Назад", callback_data="back_to_menu")]]))
+    uid = c.from_user.id
+    cursor.execute("SELECT last_tip_index FROM users WHERE user_id = ?", (uid,))
+    idx = (cursor.fetchone()[0] or 0)
+    if idx >= len(FACTS): idx = 0
+    fact = FACTS[idx]
+    cursor.execute("UPDATE users SET last_tip_index = ? WHERE user_id = ?", (idx + 1, uid))
+    conn.commit()
+    await c.message.edit_text(f"💡 **Совет дня** (№{idx + 1})\n\n{fact}", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Назад", callback_data="back_to_menu")]]), parse_mode="Markdown")
 
+# ============================================================
+# КАРМА, СТАТИСТИКА, ДОНАТ
+# ============================================================
 @dp.callback_query(F.data == "my_points")
 async def points(c: CallbackQuery):
     await c.answer()
     cursor.execute("SELECT points FROM users WHERE user_id = ?", (c.from_user.id,))
     p = cursor.fetchone()[0] or 0
-    await c.message.answer(f"🏆 Карма: {p}")
+    rank = "🥉 Новичок" if p < 50 else "🥈 Волонтёр" if p < 200 else "🥇 Защитник" if p < 500 else "👑 Легенда"
+    await c.message.answer(f"🏆 Карма: {p}\nЗвание: {rank}")
 
 @dp.callback_query(F.data == "stats")
 async def stats(c: CallbackQuery):
     await c.answer()
     cursor.execute("SELECT COUNT(*) FROM pets WHERE status = 'active'")
-    await c.message.answer(f"📊 Объявлений: {cursor.fetchone()[0]}")
+    await c.message.answer(f"📊 Активных объявлений: {cursor.fetchone()[0]}")
 
 @dp.callback_query(F.data == "donate")
 async def donate(c: CallbackQuery):
@@ -379,32 +390,188 @@ async def donate(c: CallbackQuery):
     await c.message.answer("Счёт отправлен!")
 
 # ============================================================
-# ИГРОВОЙ ЦЕНТР (Правда/Миф, Викторина)
+# ИГРОВОЙ ЦЕНТР (Меню)
 # ============================================================
 @dp.callback_query(F.data == "game_center")
 async def gc(c: CallbackQuery):
     await c.answer()
     await c.message.edit_text("🎮 Игровой центр:", reply_markup=get_game_menu())
 
+# ============================================================
+# ИГРА 1: МЕМОРИ (4х4)
+# ============================================================
+@dp.callback_query(F.data == "game_memory")
+async def memory_start(c: CallbackQuery):
+    await c.answer()
+    uid = c.from_user.id
+    emojis = ["🐶", "🐱", "🐭", "🐹", "🐰", "🦊", "🐻", "🐼"]
+    board = emojis * 2
+    random.shuffle(board)
+    cursor.execute("UPDATE memory_game SET board = ?, open_cards = '', moves = 0 WHERE user_id = ?", (",".join(board), uid))
+    conn.commit()
+    await render_memory(c.message, uid)
+
+async def render_memory(message: types.Message, uid: int):
+    cursor.execute("SELECT board, open_cards, moves FROM memory_game WHERE user_id = ?", (uid,))
+    board_str, open_str, moves = cursor.fetchone()
+    board = board_str.split(",")
+    open_cards = open_str.split(",") if open_str else []
+    
+    kb = []
+    row = []
+    for i, emoji in enumerate(board):
+        text = emoji if str(i) in open_cards else "❓"
+        row.append(InlineKeyboardButton(text=text, callback_data=f"mem_{i}"))
+        if len(row) == 4:
+            kb.append(row)
+            row = []
+    
+    kb.append([InlineKeyboardButton(text="🔙 В игры", callback_data="game_center")])
+    await message.edit_text(f"🧠 **Мемори**\nХоды: {moves}\nНайди пары:", reply_markup=InlineKeyboardMarkup(inline_keyboard=kb), parse_mode="Markdown")
+
+@dp.callback_query(F.data.startswith("mem_"))
+async def memory_click(c: CallbackQuery):
+    await c.answer()
+    uid = c.from_user.id
+    idx = int(c.data.split("_")[1])
+    
+    cursor.execute("SELECT board, open_cards, moves FROM memory_game WHERE user_id = ?", (uid,))
+    board_str, open_str, moves = cursor.fetchone()
+    board = board_str.split(",")
+    open_cards = open_str.split(",") if open_str else []
+    
+    if str(idx) in open_cards: return
+    
+    open_cards.append(str(idx))
+    
+    if len(open_cards) == 2:
+        i1, i2 = int(open_cards[0]), int(open_cards[1])
+        if board[i1] == board[i2]:
+            cursor.execute("UPDATE memory_game SET open_cards = ?, moves = moves + 1, points = points + 2 WHERE user_id = ?", (",".join(open_cards), uid))
+            conn.commit()
+            if len(open_cards) == 16:
+                await c.message.edit_text("🎉 **ПОБЕДА!** +20 кармы.", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 В игры", callback_data="game_center")]]))
+                cursor.execute("UPDATE users SET points = points + 20 WHERE user_id = ?", (uid,))
+                conn.commit()
+                return
+        else:
+            open_cards = []
+            cursor.execute("UPDATE memory_game SET moves = moves + 1 WHERE user_id = ?", (uid,))
+            conn.commit()
+    else:
+        cursor.execute("UPDATE memory_game SET open_cards = ? WHERE user_id = ?", (",".join(open_cards), uid))
+        conn.commit()
+        
+    await render_memory(c.message, uid)
+
+# ============================================================
+# ИГРА 2: ПРАВДА ИЛИ МИФ (30)
+# ============================================================
+MYTHS = [
+    ("Собакам нельзя шоколад", True), ("Кошки всегда на лапы", False), ("Собаки видят черно-белым", False),
+    ("У кошек 9 жизней", False), ("Собаки чувствуют страх", True), ("Кошки не чувствуют сладкое", True),
+    ("Собак можно виноградом", False), ("Кошки спят 16 часов", True), ("Собаки помнят 250 слов", True),
+    ("Кошки боятся воды", False), ("Собаки потеют лапами", True), ("Собакам можно трубчатые кости", False),
+    ("У кошек третье веко", True), ("Собаки чуют в 1000 раз лучше", True), ("Кошки не любят шум", True),
+    ("Собакам можно лук", False), ("Собаки видят сны", True), ("Кошки мурлычут только от удовольствия", False),
+    ("Собаки помнят лица", True), ("Кошки пьют морскую воду", True), ("Собакам нельзя сырую рыбу", True),
+    ("У кошек 230 костей", True), ("Собаки улыбаются", True), ("Кошки спят с открытыми глазами", True),
+    ("Собакам можно кофе", False), ("Кошки точат когти", True), ("Собаки воют от одиночества", True),
+    ("Кошки метят территорию", True), ("Собакам можно остатки со стола", False), ("Кошки спят на спине", True)
+]
+
 @dp.callback_query(F.data == "game_myth")
 async def myth(c: CallbackQuery):
     await c.answer()
-    await c.message.edit_text("🧠 Собакам можно шоколад?", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="Правда", callback_data="m_t"), InlineKeyboardButton(text="Миф", callback_data="m_f")], [InlineKeyboardButton(text="🔙 Назад", callback_data="game_center")]]))
+    m = random.choice(MYTHS)
+    flag = "right" if m[1] else "false"
+    await c.message.edit_text(f"⚖️ **{m[0]}?**", reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="Правда ✅", callback_data=f"myth_right_{flag}")],
+        [InlineKeyboardButton(text="Миф ❌", callback_data=f"myth_false_{flag}")],
+        [InlineKeyboardButton(text="🔙 Назад", callback_data="game_center")]
+    ]))
 
-@dp.callback_query(F.data.startswith("m_"))
+@dp.callback_query(F.data.startswith("myth_"))
 async def myth_ans(c: CallbackQuery):
-    await c.answer("Верно! Шоколад смертелен для собак." if c.data == "m_f" else "Ошибка!")
-    await c.message.edit_text("Играй еще!", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 В игры", callback_data="game_center")]]))
+    await c.answer()
+    parts = c.data.split("_")
+    if parts[2] == parts[3]: await c.message.edit_text("✅ Верно! +5 кармы.", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 В игры", callback_data="game_center")]]))
+    else: await c.message.edit_text("❌ Ошибка!", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 В игры", callback_data="game_center")]]))
+
+# ============================================================
+# ИГРА 3: ВИКТОРИНА (50)
+# ============================================================
+QUIZ = [
+    {"q": "Сколько лет живут кошки?", "o": ["5-7", "10-15", "20"], "a": 1},
+    {"q": "Кто символ мудрости?", "o": ["Собака", "Сова", "Кошка"], "a": 1},
+    {"q": "Что нельзя собакам?", "o": ["Мясо", "Шоколад", "Воду"], "a": 1},
+    {"q": "Самая маленькая собака?", "o": ["Чихуахуа", "Мопс", "Пудель"], "a": 0},
+    {"q": "Сколько спят кошки?", "o": ["8-10", "12-14", "16-20"], "a": 2},
+    {"q": "Опасное растение для кошек?", "o": ["Роза", "Лилия", "Ромашка"], "a": 1},
+    {"q": "Что значит вилять хвостом?", "o": ["Злость", "Радость", "Страх"], "a": 1},
+    {"q": "Самая крупная кошка?", "o": ["Мейн-кун", "Сфинкс", "Британская"], "a": 0},
+    {"q": "Что нельзя кошкам?", "o": ["Рыбу", "Молоко", "Мясо"], "a": 1},
+    {"q": "Сколько зубов у собаки?", "o": ["28", "42", "32"], "a": 1},
+    {"q": "Кто видит в темноте лучше?", "o": ["Собака", "Кошка", "Сова"], "a": 1},
+    {"q": "Самая умная собака?", "o": ["Бордер-колли", "Лабрадор", "Хаски"], "a": 0},
+    {"q": "Что значит мурлыканье?", "o": ["Злость", "Удовольствие", "Голод"], "a": 1},
+    {"q": "Кто не домашний?", "o": ["Хорек", "Волк", "Кролик"], "a": 1},
+    {"q": "Сколько лап у собаки?", "o": ["2", "4", "6"], "a": 1},
+    {"q": "Самая быстрая собака?", "o": ["Грейхаунд", "Овчарка", "Бульдог"], "a": 0},
+    {"q": "Полезное лакомство для собак?", "o": ["Шоколад", "Морковь", "Виноград"], "a": 1},
+    {"q": "Сколько живут собаки?", "o": ["5-7", "10-15", "20-25"], "a": 1},
+    {"q": "Кошка без шерсти?", "o": ["Сфинкс", "Мейн-кун", "Персидская"], "a": 0},
+    {"q": "Что делать если потерялась?", "o": ["Ждать", "Искать", "Кричать"], "a": 1},
+    {"q": "Самая большая собака?", "o": ["Немецкий дог", "Лабрадор", "Бульдог"], "a": 0},
+    {"q": "Сколько ушей у кошки?", "o": ["1", "2", "4"], "a": 1},
+    {"q": "Что любят кошки?", "o": ["Мясо", "Траву", "Фрукты"], "a": 0},
+    {"q": "Кто лучше плавает?", "o": ["Лабрадор", "Мопс", "Хаски"], "a": 0},
+    {"q": "Сколько глаз у собаки?", "o": ["1", "2", "3"], "a": 1},
+    {"q": "Что значит шипение?", "o": ["Злость", "Радость", "Испуг"], "a": 2},
+    {"q": "Кто может жить дома?", "o": ["Лев", "Тигр", "Кошка"], "a": 2},
+    {"q": "Сколько хвостов у кошки?", "o": ["0", "1", "2"], "a": 1},
+    {"q": "Что любят собаки?", "o": ["Гулять", "Спать", "Есть"], "a": 0},
+    {"q": "Самая пушистая собака?", "o": ["Пудель", "Чау-чау", "Хаски"], "a": 1},
+    {"q": "Детеныш кошки?", "o": ["Щенок", "Котенок", "Малыш"], "a": 1},
+    {"q": "Детеныш собаки?", "o": ["Щенок", "Котенок", "Малыш"], "a": 0},
+    {"q": "Что делать каждый день?", "o": ["Гулять", "Купать", "Стричь"], "a": 0},
+    {"q": "Самая популярная кошка?", "o": ["Британская", "Мейн-кун", "Сфинкс"], "a": 0},
+    {"q": "Что нельзя делать?", "o": ["Кормить", "Бить", "Гулять"], "a": 1},
+    {"q": "Самая маленькая собака?", "o": ["Чихуахуа", "Пекинес", "Мопс"], "a": 0},
+    {"q": "Сколько живут мелкие?", "o": ["5-7", "10-15", "20-25"], "a": 1},
+    {"q": "Наука о животных?", "o": ["Биология", "Зоология", "Экология"], "a": 1},
+    {"q": "Что едят кошки?", "o": ["Мясо", "Траву", "Все подряд"], "a": 0},
+    {"q": "Кто охраняет?", "o": ["Овчарка", "Лабрадор", "Мопс"], "a": 0},
+    {"q": "Что нужно собаке?", "o": ["Игрушки", "Любовь", "Все вышеперечисленное"], "a": 2},
+    {"q": "Кто самый умный?", "o": ["Кошка", "Собака", "Попугай"], "a": 1},
+    {"q": "Что значит приносить игрушку?", "o": ["Злость", "Игра", "Голод"], "a": 1},
+    {"q": "Самая быстрая кошка?", "o": ["Египетская мау", "Мейн-кун", "Британская"], "a": 0},
+    {"q": "Сколько живут кошки?", "o": ["5-10", "10-15", "15-20"], "a": 2},
+    {"q": "Что любят кошки?", "o": ["Спать", "Играть", "Все вышеперечисленное"], "a": 2},
+    {"q": "Самая популярная собака?", "o": ["Лабрадор", "Хаски", "Мопс"], "a": 0},
+    {"q": "Что делать при температуре?", "o": ["Ждать", "Вести к врачу", "Дать таблетку"], "a": 1},
+    {"q": "Дом для собаки?", "o": ["Будка", "Гнездо", "Нора"], "a": 0},
+    {"q": "Дом для кошки?", "o": ["Будка", "Лежанка", "Нора"], "a": 1}
+]
 
 @dp.callback_query(F.data == "game_quiz")
 async def quiz(c: CallbackQuery):
     await c.answer()
-    await c.message.edit_text("⚡ Сколько лет живут кошки?", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="5-7", callback_data="q_w"), InlineKeyboardButton(text="10-15", callback_data="q_r")], [InlineKeyboardButton(text="🔙 Назад", callback_data="game_center")]]))
+    q = random.choice(QUIZ)
+    opt = q["o"].copy()
+    correct = opt[q["a"]]
+    random.shuffle(opt)
+    new_idx = opt.index(correct)
+    kb = [[InlineKeyboardButton(text=o, callback_data=f"q_{i}_{new_idx}")] for i, o in enumerate(opt)]
+    kb.append([InlineKeyboardButton(text="🔙 Назад", callback_data="game_center")])
+    await c.message.edit_text(f"⚡ **{q['q']}**", reply_markup=InlineKeyboardMarkup(inline_keyboard=kb))
 
 @dp.callback_query(F.data.startswith("q_"))
 async def quiz_ans(c: CallbackQuery):
-    await c.answer("Верно!" if c.data == "q_r" else "Неверно!")
-    await c.message.edit_text("Играй еще!", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 В игры", callback_data="game_center")]]))
+    await c.answer()
+    parts = c.data.split("_")
+    if parts[1] == parts[2]: await c.message.edit_text("✅ Правильно! +5 кармы.", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 В игры", callback_data="game_center")]]))
+    else: await c.message.edit_text("❌ Неверно!", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 В игры", callback_data="game_center")]]))
 
 # ============================================================
 # СПИСОК ОБЪЯВЛЕНИЙ
